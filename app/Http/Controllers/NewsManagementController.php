@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\ReporterService;
 use App\Services\SubscriptionService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -89,8 +90,9 @@ class NewsManagementController extends Controller
             ]]);
         }
 
-        $writerNames = $db->table('news_writer_info')->where('news_id', $id)->where('writer_type', 1)
-            ->whereNotNull('author_name')->where('author_name', '<>', '')->orderBy('news_writer_id')->pluck('author_name');
+        $writerIds = $db->table('news_writer_info')->where('news_id', $id)->where('writer_type', 1)
+            ->whereNotNull('author_ids')->where('author_ids', '<>', '')->orderBy('news_writer_id')->pluck('author_ids')
+            ->map(fn ($v) => (int) $v)->filter(fn ($v) => $v > 0)->unique()->values();
         $seo = $db->table('news_seo_info')->where('news_id', $id)->first();
 
         return Inertia::render('Portal/NewsEdit', [
@@ -105,7 +107,8 @@ class NewsManagementController extends Controller
                 'cat_id' => (int) $news->cat_id,
                 'cat_child_1' => (int) $news->cat_child_1,
                 'cat_child_2' => (int) $news->cat_child_2,
-                'reporter_names' => $writerNames->implode(', '),
+                'reporter_ids' => $writerIds->all(),
+                'reporter_name' => '',
                 'tags' => $db->table('news_tag_info')->where('news_id', $id)->orderBy('news_tag_id')->pluck('news_tag')->implode(', '),
                 'news_source' => $info->news_source ?? '',
                 'news_source_link' => $info->news_source_link ?? '',
@@ -118,6 +121,7 @@ class NewsManagementController extends Controller
                 ->get(['id', 'parent_id', 'level', 'name', 'status']),
             'newsTypes' => $db->table('news_type_info')->orderBy('news_type_id')->get(['news_type_id', 'type_name', 'type_status']),
             'statusOptions' => config('news.status'),
+            'reporterOptions' => (new ReporterService($db))->options(),
             'jqueryUrl' => asset('vendors/jquery/jquery.min.js'),
             'summernoteUrl' => asset('vendors/summernote/summernote-lite.min.js'),
             'summernoteCssUrl' => asset('vendors/summernote/summernote-lite.min.css'),
@@ -142,7 +146,7 @@ class NewsManagementController extends Controller
             'news_status' => ['required', 'integer'], 'news_type' => ['required', 'integer'],
             'headline_tag' => ['nullable', 'string', 'max:100'], 'news_headline' => ['required', 'string', 'max:250'],
             'news_sub_headline' => ['nullable', 'string', 'max:400'], 'news_details_brief' => ['nullable', 'string', 'max:400'],
-            'reporter_names' => ['nullable', 'string', 'max:1000'], 'tags' => ['nullable', 'string', 'max:5000'],
+            'reporter_ids' => ['nullable', 'array', 'max:20'], 'reporter_ids.*' => ['integer'], 'reporter_name' => ['nullable', 'string', 'max:1000'], 'tags' => ['nullable', 'string', 'max:5000'],
             'news_source' => ['nullable', 'string', 'max:150'], 'news_source_link' => ['nullable', 'url:http,https', 'max:500'],
             'seo_title' => ['nullable', 'string', 'max:250'], 'seo_keyword' => ['nullable', 'string', 'max:350'], 'seo_description' => ['nullable', 'string', 'max:400'],
             'sections' => ['required', 'array', 'size:' . $sectionCount], 'sections.*.text' => ['nullable', 'string'],
@@ -163,12 +167,11 @@ class NewsManagementController extends Controller
         if (!$db->table('news_type_info')->where('news_type_id', $data['news_type'])->exists()) $validator->errors()->add('news_type', 'Choose a valid news type.');
         if ($validator->errors()->isNotEmpty()) throw new ValidationException($validator);
 
-        $reporters = $this->splitNames($data['reporter_names'] ?? '', 20, 100);
         $tags = $this->splitNames($data['tags'] ?? '', 20, 250);
-        if (!$reporters) {
-            $validator->errors()->add('reporter_names', 'Enter at least one reporter name.');
-            throw new ValidationException($validator);
-        }
+        $reporterSvc = new ReporterService($db);
+        $resolved = $reporterSvc->resolve($data['reporter_ids'] ?? [], (string) ($data['reporter_name'] ?? ''));
+        foreach ($resolved['errors'] as $field => $message) $validator->errors()->add($field, $message);
+        if ($validator->errors()->isNotEmpty()) throw new ValidationException($validator);
 
         $zone = $db->table('app_config')->value('time_zone') ?: 'Asia/Dhaka';
         $now = now($zone);
@@ -218,8 +221,9 @@ class NewsManagementController extends Controller
         }
 
         try {
-        $db->transaction(function () use ($db, $id, $data, $reporters, $tags, $now, $details, $coverCaption, $mediaRows, $replacementPaths) {
-            $reporterText = implode(', ', $reporters);
+        $db->transaction(function () use ($db, $id, $data, $reporterSvc, $resolved, $tags, $now, $details, $coverCaption, $mediaRows, $replacementPaths) {
+            $reporters = $reporterSvc->persist($resolved['selected'], $resolved['new']);
+            $reporterText = implode(', ', array_column($reporters, 'name'));
             $coverReplacement = null;
             foreach ($mediaRows as $index => $media) {
                 if ((bool) $media->is_cover && isset($replacementPaths[$index])) {
@@ -230,6 +234,7 @@ class NewsManagementController extends Controller
             $commonUpdate = [
                 'news_headline' => $data['news_headline'], 'headline_tag' => $data['headline_tag'] ?? '',
                 'news_details_brief' => $data['news_details_brief'] ?? '', 'news_reporter' => mb_substr($reporterText, 0, 100),
+                'author_id' => $reporters[0]['id'],
                 'cat_id' => $data['cat_id'], 'cat_child_1' => $data['cat_child_1'] ?? 0, 'cat_child_2' => $data['cat_child_2'] ?? 0,
                 'news_status' => $data['news_status'], 'news_type' => $data['news_type'],
                 'news_mod_date' => $now->toDateString(), 'news_mod_time' => $now->format('H:i:s'),
@@ -265,8 +270,8 @@ class NewsManagementController extends Controller
             foreach ($tags as $tag) $db->table('news_tag_info')->insert(['news_id' => $id, 'news_tag' => $tag, 'relevant_article' => '']);
 
             $db->table('news_writer_info')->where('news_id', $id)->where('writer_type', 1)->delete();
-            foreach ($reporters as $name) $db->table('news_writer_info')->insert([
-                'news_id' => $id, 'writer_type' => 1, 'author_ids' => null, 'author_name' => $name,
+            foreach ($reporters as $reporter) $db->table('news_writer_info')->insert([
+                'news_id' => $id, 'writer_type' => 1, 'author_ids' => $reporter['id'], 'author_name' => $reporter['name'],
             ]);
 
             $seo = [

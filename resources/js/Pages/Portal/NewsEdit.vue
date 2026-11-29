@@ -5,7 +5,7 @@ import Icon from '../../Components/Icon.vue'
 
 const props = defineProps({
   newsId: { type: Number, required: true }, article: { type: Object, required: true }, sections: { type: Array, required: true },
-  categories: { type: Array, required: true }, newsTypes: { type: Array, required: true }, statusOptions: { type: Object, required: true },
+  categories: { type: Array, required: true }, reporterOptions: { type: Array, default: () => [] }, newsTypes: { type: Array, required: true }, statusOptions: { type: Object, required: true },
   jqueryUrl: { type: String, required: true }, summernoteUrl: { type: String, required: true }, summernoteCssUrl: { type: String, required: true },
   updateUrl: { type: String, required: true }, managementUrl: { type: String, required: true },
 })
@@ -74,6 +74,11 @@ onBeforeUnmount(() => {
   })
   summernoteFields = []
 })
+
+function reporterLabel(reporter) {
+  const same = props.reporterOptions.filter((r) => r.name.toLocaleLowerCase() === reporter.name.toLocaleLowerCase()).length > 1
+  return same ? `${reporter.name} (ID ${reporter.id})` : reporter.name
+}
 
 function changeCategory() {
   form.cat_child_1 = ''
@@ -154,7 +159,21 @@ function submit() {
       </div><div v-if="form.errors.sections" class="invalid-feedback d-block">{{ form.errors.sections }}</div></div></div>
 
       <div class="card mb-3"><div class="card-header"><h4 class="card-title mb-0">Tags</h4></div><div class="card-body"><label class="form-label">Tags</label><div class="news-tag-input form-control d-flex flex-wrap align-items-center gap-1" @click="$refs.tagInput.focus()"><span v-for="(tag, index) in tagItems" :key="`${tag}-${index}`" class="news-tag-chip">{{ tag }}<button type="button" :aria-label="`Remove ${tag}`" @click.stop="removeTag(index)">Ã—</button></span><input ref="tagInput" v-model="tagDraft" class="news-tag-draft" maxlength="250" placeholder="Type a tag and press Enter" :disabled="tagItems.length >= 20" @keydown="handleTagKeydown"></div><div class="form-text">Press Enter or comma to add a tag. Up to 20 tags, 250 characters each.</div></div></div>
-      <div class="card mb-3"><div class="card-header"><h4 class="card-title mb-0">Reporter</h4></div><div class="card-body"><label class="form-label">Reporter names</label><input v-model="form.reporter_names" class="form-control" name="reporter_names" maxlength="1000" placeholder="Separate names with commas"><div class="form-text">The names are kept on this portal's news record.</div><div v-if="form.errors.reporter_names" class="invalid-feedback d-block">{{ form.errors.reporter_names }}</div></div></div>
+      <div class="card mb-3"><div class="card-header"><h4 class="card-title mb-0">Reporter</h4></div><div class="card-body">
+        <label class="form-label">Select reporters</label>
+        <div v-if="reporterOptions.length" class="border rounded p-2 mb-2" style="max-height: 220px; overflow-y: auto;">
+          <div v-for="reporter in reporterOptions" :key="reporter.id" class="form-check">
+            <input :id="`reporter-${reporter.id}`" v-model="form.reporter_ids" class="form-check-input" type="checkbox" :value="reporter.id">
+            <label class="form-check-label" :for="`reporter-${reporter.id}`">{{ reporterLabel(reporter) }}</label>
+          </div>
+        </div>
+        <p v-else class="text-body-tertiary fs-9">No reporters saved yet.</p>
+        <div v-if="form.errors.reporter_ids" class="invalid-feedback d-block mb-2">{{ form.errors.reporter_ids }}</div>
+        <label class="form-label">New reporter</label>
+        <input v-model="form.reporter_name" class="form-control" name="reporter_name" maxlength="1000" placeholder="Type a name">
+        <div class="form-text">Not in the list? Type the name here. Separate several names with commas. If a different person has the same name as someone in the list, add a detail, e.g. "Rahim (Sylhet)".</div>
+        <div v-if="form.errors.reporter_name" class="invalid-feedback d-block">{{ form.errors.reporter_name }}</div>
+      </div></div>
       <div class="card mb-3"><div class="card-header"><h4 class="card-title mb-0">News source</h4></div><div class="card-body row g-3"><div class="col-md-6"><label class="form-label">Source</label><input v-model="form.news_source" class="form-control" name="news_source" maxlength="150"></div><div class="col-md-6"><label class="form-label">Source link</label><input v-model="form.news_source_link" class="form-control" name="news_source_link" type="url" maxlength="500"><div v-if="form.errors.news_source_link" class="invalid-feedback d-block">{{ form.errors.news_source_link }}</div></div></div></div>
       <div class="card mb-4"><div class="card-header"><h4 class="card-title mb-0">SEO</h4></div><div class="card-body row g-3"><div class="col-12"><label class="form-label">SEO title</label><input v-model="form.seo_title" class="form-control" name="seo_title" maxlength="250"></div><div class="col-12"><label class="form-label">SEO keywords</label><input v-model="form.seo_keyword" class="form-control" name="seo_keyword" maxlength="350"></div><div class="col-12"><label class="form-label">SEO description</label><textarea v-model="form.seo_description" class="form-control" name="seo_description" maxlength="400" rows="3"></textarea></div></div></div>
 

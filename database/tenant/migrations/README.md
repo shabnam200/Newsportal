@@ -19,3 +19,9 @@ updated to match) and then drops the two old tables. Run `php artisan tenants:mi
 
 `2026_11_18_000002_add_image_path_to_categories.sql` adds the optional category image path. Run
 `php artisan tenants:migrate` after deploying so existing tenant databases can accept category images.
+
+## Reporters
+
+`2026_11_30_000001_create_reporters_table_and_link_author_ids.sql` adds the `reporters` table (`id`, `name`).
+News stores the reporter **id** with the name: `news_writer_info.author_ids` = reporter id, `news_writer_info.author_name` = name,
+`news_common_info.author_id` = id of the first reporter. Old news is backfilled by name. Run `php artisan tenants:migrate`.

@@ -34,29 +34,12 @@ class TenantSeeder
         ]);
     }
 
-    /** The portal's editor is the first user of the tenant `users` table (matched by mobile number). */
+    /**
+     * The portal's owner is the first user of the tenant `users` table, and is also copied into the main
+     * `users` table (tagged with this portal's id). Later users the owner adds go to both tables too.
+     */
     private function seedEditor($connection, Portal $portal): void
     {
-        $mobile = (string) $portal->editor_mobile;
-
-        if ($mobile === '' || $connection->table('users')->where('user_mobile', $mobile)->exists()) {
-            return;
-        }
-
-        $name = trim((string) $portal->editor_name) ?: $portal->portal_name;
-
-        $connection->table('users')->insert([
-            'username' => mb_substr($mobile, 0, 50),
-            'user_full_name' => mb_substr($name, 0, 150),
-            'user_address' => '',
-            'user_type' => 1,
-            'email' => (string) $portal->editor_email,
-            'user_mobile' => $mobile,
-            'password' => (string) $portal->password,
-            'activated' => 1,
-            'banned' => 0,
-            'last_ip' => '',
-            'created' => now(),
-        ]);
+        app(PortalUserService::class)->ensureOwner($connection, $portal);
     }
 }

@@ -8,6 +8,7 @@ use App\Models\Portal;
 use App\Models\PortalActivity;
 use App\Models\PortalSupportEvent;
 use App\Services\ActivityMonitor;
+use App\Services\PortalUserService;
 use App\Services\SubscriptionService;
 use App\Services\TenantManager;
 use App\Services\TenantProvisioner;
@@ -191,6 +192,16 @@ class PortalController extends Controller
 
         $portal->update($data);
 
+        // The owner also lives in the portal's own `users` table and in the main `users` table: keep them the same.
+        if ($portal->isProvisioned()) {
+            try {
+                TenantManager::connect($portal);
+                app(PortalUserService::class)->ensureOwner(DB::connection('tenant'), $portal);
+            } catch (Throwable $e) {
+                report($e);
+            }
+        }
+
         return back()->with('success', 'Portal updated.');
     }
 
@@ -241,6 +252,7 @@ class PortalController extends Controller
         }
 
         $portal->delete();
+        DB::table('users')->where('portal_id', $portal->id)->delete(); // this portal's users in the main table
 
         return redirect()->route('admin.portals.index')->with('success', 'Portal and its database were deleted.');
     }

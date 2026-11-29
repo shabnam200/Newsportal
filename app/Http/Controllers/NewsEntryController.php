@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\ReporterService;
 use App\Services\SubscriptionService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -40,10 +41,8 @@ class NewsEntryController extends Controller
 
     public function reporters(): JsonResponse
     {
-        // Reporter names already used on this portal's news (one row per reporter in news_writer_info).
-        $rows = DB::connection('tenant')->table('news_writer_info')
-            ->whereNotNull('author_name')->where('author_name', '<>', '')
-            ->distinct()->orderBy('author_name')->pluck('author_name')->values();
+        // Reporters of this portal, with their ids (same name can belong to two different people).
+        $rows = (new ReporterService(DB::connection('tenant')))->options();
 
         return response()->json(['data' => $rows]);
     }
@@ -62,7 +61,7 @@ class NewsEntryController extends Controller
             'sections.*.image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp,gif', 'max:5120'],
             'sections.*.video_link' => ['nullable', 'url:http,https', 'max:255'], 'sections.*.is_cover' => ['nullable', 'boolean'],
             'tags' => ['nullable', 'array', 'max:20'], 'tags.*' => ['string', 'max:250'],
-            'reporter_names' => ['nullable', 'array', 'max:20'], 'reporter_names.*' => ['nullable', 'string', 'max:100'], 'reporter_name' => ['nullable', 'string', 'max:250'],
+            'reporter_ids' => ['nullable', 'array', 'max:20'], 'reporter_ids.*' => ['integer'], 'reporter_name' => ['nullable', 'string', 'max:1000'],
             'news_source' => ['nullable', 'string', 'max:150'], 'news_source_link' => ['nullable', 'url:http,https', 'max:500'],
             'seo_title' => ['nullable', 'string', 'max:250'], 'seo_keyword' => ['nullable', 'string', 'max:350'], 'seo_description' => ['nullable', 'string', 'max:400'],
         ]);
@@ -79,14 +78,10 @@ class NewsEntryController extends Controller
         }
         if (!array_key_exists((int) $data['news_status'], config('news.status'))) $validator->errors()->add('news_status', 'Choose a valid status.');
         if (!$db->table('news_type_info')->where('news_type_id', $data['news_type'])->where('type_status', 1)->exists()) $validator->errors()->add('news_type', 'Choose an active news type.');
-        // Names picked in the dropdowns plus any new names typed in the box (several allowed, separated by commas).
-        $picked = array_merge($data['reporter_names'] ?? [], explode(',', (string) ($data['reporter_name'] ?? '')));
-        $reporterNames = [];
-        foreach ($picked as $name) {
-            $name = trim(preg_replace('/\s+/u', ' ', (string) $name));
-            if ($name !== '' && mb_strlen($name) <= 100) $reporterNames[mb_strtolower($name)] ??= $name;
-        }
-        $reporterNames = array_values($reporterNames);
+        // Reporters picked in the dropdowns (by id) plus any new names typed in the box (several allowed, comma separated).
+        $reporterSvc = new ReporterService($db);
+        $resolved = $reporterSvc->resolve($data['reporter_ids'] ?? [], (string) ($data['reporter_name'] ?? ''));
+        foreach ($resolved['errors'] as $field => $message) $validator->errors()->add($field, $message);
         $images = [];
         foreach ($data['sections'] as $i => $section) {
             if ($section['media_type'] == 1 && !$request->file("sections.{$i}.image")) $validator->errors()->add("sections.{$i}.image", 'Choose an image.');
@@ -97,20 +92,20 @@ class NewsEntryController extends Controller
             $covers = array_values(array_filter($images, fn ($i) => !empty($data['sections'][$i]['is_cover'])));
             if (count($covers) !== 1) $validator->errors()->add('sections', 'Choose exactly one cover image.');
         }
-        if (!$reporterNames) $validator->errors()->add('reporter_name', 'Choose at least one reporter or enter a reporter name.');
         if ($validator->errors()->isNotEmpty()) throw new ValidationException($validator);
 
         $zone = $db->table('app_config')->value('time_zone') ?: 'Asia/Dhaka';
         $now = now($zone);
         $written = [];
         try {
-            $id = $db->transaction(function () use ($db, $request, $data, $portalId, $now, $reporterNames, &$written) {
+            $id = $db->transaction(function () use ($db, $request, $data, $portalId, $now, $reporterSvc, $resolved, &$written) {
                 $coverIndex = null;
                 foreach ($data['sections'] as $i => $s) if (($s['media_type'] == 1) && !empty($s['is_cover'])) $coverIndex = $i;
-                $reporterText = implode(', ', $reporterNames);
+                $reporters = $reporterSvc->persist($resolved['selected'], $resolved['new']);
+                $reporterText = implode(', ', array_column($reporters, 'name'));
                 $id = $db->table('news_common_info')->insertGetId([
                     'news_headline' => $data['news_headline'], 'headline_tag' => $data['headline_tag'] ?? '', 'news_details_brief' => $data['news_details_brief'] ?? '',
-                    'news_reporter' => mb_substr($reporterText, 0, 100), 'author_id' => null,
+                    'news_reporter' => mb_substr($reporterText, 0, 100), 'author_id' => $reporters[0]['id'],
                     'img_ext' => $coverIndex === null ? '' : '.' . $request->file("sections.{$coverIndex}.image")->guessExtension(),
                     'cat_id' => $data['cat_id'], 'cat_child_1' => $data['cat_child_1'] ?? 0, 'cat_child_2' => $data['cat_child_2'] ?? 0,
                     'page_id' => null, 'news_status' => $data['news_status'], 'news_type' => $data['news_type'], 'spc_type' => 0,
@@ -153,7 +148,7 @@ class NewsEntryController extends Controller
                 }
                 $db->table('news_info')->insert(['news_id' => $id, 'news_slug' => $slug, 'news_sub_headline' => $data['news_sub_headline'] ?? '', 'news_details' => $details, 'img_caption' => mb_substr($coverCaption, 0, 150), 'video_link' => null, 'video_caption' => null, 'audio_link' => null, 'audio_caption' => null, 'news_source' => $data['news_source'] ?? '', 'news_source_link' => $data['news_source_link'] ?? '', 'news_area' => null, 'news_zone' => null, 'copy_protection_status' => 0, 'division_id' => null, 'district_id' => null, 'upazila_id' => null]);
                 foreach (array_unique(array_filter(array_map('trim', $data['tags'] ?? []))) as $tag) $db->table('news_tag_info')->insert(['news_id' => $id, 'news_tag' => $tag, 'relevant_article' => '']);
-                foreach ($reporterNames as $reporterName) $db->table('news_writer_info')->insert(['news_id' => $id, 'writer_type' => 1, 'author_ids' => null, 'author_name' => $reporterName]);
+                foreach ($reporters as $reporter) $db->table('news_writer_info')->insert(['news_id' => $id, 'writer_type' => 1, 'author_ids' => $reporter['id'], 'author_name' => $reporter['name']]);
                 $db->table('news_seo_info')->insert(['news_id' => $id, 'seo_title' => $data['seo_title'] ?? '', 'seo_keyword' => $data['seo_keyword'] ?? '', 'seo_description' => $data['seo_description'] ?? '']);
                 return $id;
             });

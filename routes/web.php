@@ -16,6 +16,7 @@ use App\Http\Controllers\NewsManagementController;
 use App\Http\Controllers\PortalAuthController;
 use App\Http\Controllers\PortalBillingController;
 use App\Http\Controllers\PortalSiteSettingsController;
+use App\Http\Controllers\PortalUserController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/media/{path}', [ImageResizeController::class, 'show'])->where('path', '.*')->name('media.show');
@@ -41,6 +42,12 @@ Route::middleware(['portal.auth', 'portal.log'])->group(function () {
     Route::put('/categories/{id}', [CategoryController::class, 'update'])->whereNumber('id')->name('categories.update');
     Route::post('/categories/{id}/toggle', [CategoryController::class, 'toggle'])->whereNumber('id')->name('categories.toggle');
     Route::delete('/categories/{id}', [CategoryController::class, 'destroy'])->whereNumber('id')->name('categories.destroy');
+
+    // Users of this portal (owner adds editors/staff). Stored in the portal's own database and in the main users table.
+    Route::get('/users/data', [PortalUserController::class, 'index'])->name('users.data');
+    Route::post('/users', [PortalUserController::class, 'store'])->name('users.store');
+    Route::put('/users/{id}', [PortalUserController::class, 'update'])->whereNumber('id')->name('users.update');
+    Route::post('/users/{id}/toggle', [PortalUserController::class, 'toggle'])->whereNumber('id')->name('users.toggle');
 
     Route::get('/site-settings', [PortalSiteSettingsController::class, 'edit'])->name('site-settings.edit');
     Route::post('/site-settings', [PortalSiteSettingsController::class, 'update'])->name('site-settings.update');

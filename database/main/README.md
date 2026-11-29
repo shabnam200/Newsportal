@@ -22,3 +22,11 @@ The main database is the one imported from `sample.sql`. sqlite is no longer use
 Import `2026_11_23_000001_add_api_token_to_portals.sql` into the main database once (safe to repeat).
 It adds the token columns to `portals`. Then create a token in the admin panel (portal page > "Public API token")
 or with `php artisan portal:api-token <portal id>`. See `docs/PORTAL_API.md`.
+
+## Users of every portal (added later)
+Import `2026_11_30_000001_link_users_to_portals.sql` into the main database once (safe to repeat), then run
+`php artisan tenants:migrate`. The main `users` table now lists the users of ALL portals; `portal_id` says which
+portal a row belongs to and `tenant_user_id` is its id in that portal's own database. Each portal's database
+`users` table only ever holds that portal's users (its owner, plus editors/staff the owner adds), so one portal's
+users never appear in another portal. Users are created through `App\Services\PortalUserService`, which writes
+the tenant row and the main row together.
