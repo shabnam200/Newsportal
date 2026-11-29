@@ -25,6 +25,7 @@ class AdImageComposer
     private const PANEL_RATIO_H = 10;
     private const BLUR_SHRINK = 5;   // blur on a 1/5 size copy: faster and smoother
     private const BLUR_PASSES = 16;
+    private const WEBP_QUALITY = 62;
 
     /** Pick one supported ad creative; return null until the folder has an image. */
     public function pickAdImage(): ?string
@@ -170,8 +171,8 @@ class AdImageComposer
     {
         ob_start();
         $written = match ($format) {
-            'jpeg', 'jpg' => imagejpeg($canvas, null, 82),
-            'webp' => function_exists('imagewebp') ? imagewebp($canvas, null, 82) : false,
+            'jpeg', 'jpg' => imagejpeg($canvas, null, self::WEBP_QUALITY),
+            'webp' => function_exists('imagewebp') ? imagewebp($canvas, null, self::WEBP_QUALITY) : false,
             default => imagepng($canvas, null, 9),
         };
         $contents = ob_get_clean();

@@ -15,12 +15,14 @@ use Illuminate\Http\Request;
  * Quality rules:
  *  - Imagick + Lanczos when the extension exists, otherwise GD with bicubic + gentle sharpen.
  *  - Upscaling is done with a real resampling filter (no browser-side SVG stretching).
- *  - Lossless PNG output for png/gif/bmp, JPEG/WebP output at quality 82.
+ *  - Compact WebP output for every supported source format.
  *  - Results are cached on disk, so each size is generated only once.
  */
 class ImageController extends Controller
 {
     private const MAX_SIZE = 5000;
+    private const DEFAULT_SIZE = 1600;
+    private const WEBP_QUALITY = 62;
     private const MAX_SOURCE_BYTES = 20 * 1024 * 1024;
     private const MAX_SOURCE_PIXELS = 20000000;
     private const MAX_RESIZE_MEMORY = 640 * 1024 * 1024;
@@ -46,9 +48,6 @@ class ImageController extends Controller
         $adComposer = $request->query('ad') === '1' ? app(AdImageComposer::class) : null;
         $adFile = $adComposer?->pickAdImage();
         $sizeValue = $request->query('size');
-        if ($sizeValue === null && $adFile === null) {
-            return response()->file($realPath, ['Cache-Control' => 'public, max-age=86400']);
-        }
         if ($sizeValue !== null && (!is_scalar($sizeValue) || !ctype_digit((string) $sizeValue) || (int) $sizeValue < 1)) {
             abort(422, 'Image size must be between 1 and ' . self::MAX_SIZE . ' pixels.');
         }
@@ -72,20 +71,20 @@ class ImageController extends Controller
             abort(422, 'This image is too large to resize on this server.');
         }
 
-        // jpeg/webp stay as they are; png, gif and bmp become lossless PNG (gif/bmp palettes look bad when scaled).
-        $outFormat = match ($mime) {
-            'image/jpeg' => 'jpeg',
-            'image/webp' => 'webp',
-            default => 'png',
-        };
+        // Normalize every format to compact WebP, including requests without an explicit size.
+        $outFormat = 'webp';
         $outMime = 'image/' . $outFormat;
+        $downloadName = preg_replace('/[^A-Za-z0-9._-]/', '_', pathinfo($realPath, PATHINFO_FILENAME)) . '.webp';
+        $responseHeaders = [
+            'Content-Type' => $outMime,
+            'Content-Disposition' => 'inline; filename="' . $downloadName . '"',
+            'Cache-Control' => 'public, max-age=86400',
+        ];
 
         [$sourceWidth, $sourceHeight] = $sourceInfo;
-        if ($size === null) {
-            $geometry = [0, 0, $sourceWidth, $sourceHeight, $sourceWidth, $sourceHeight];
-        } else {
-            $geometry = $this->geometry($sourceWidth, $sourceHeight, $size, $fit);
-        }
+        $resizeSize = $size ?? min(self::DEFAULT_SIZE, max($sourceWidth, $sourceHeight));
+        $resizeFit = $size === null ? 'contain' : $fit;
+        $geometry = $this->geometry($sourceWidth, $sourceHeight, $resizeSize, $resizeFit);
         $canvasWidth = $geometry[4];
         $canvasHeight = $geometry[5];
 
@@ -94,10 +93,10 @@ class ImageController extends Controller
         if (!is_dir($cacheDir)) {
             @mkdir($cacheDir, 0775, true);
         }
-        $cacheKey = $realPath . '|' . filemtime($realPath) . '|' . filesize($realPath) . '|' . $size . '|' . $fit . '|v4';
+        $cacheKey = $realPath . '|' . filemtime($realPath) . '|' . filesize($realPath) . '|' . $resizeSize . '|' . $resizeFit . '|v6';
         if ($adFile !== null) {
             // AD=1: keep each ad creative's cached composition separate from the normal response.
-            $cacheKey .= '|ad-v9|' . $adFile . '|' . filemtime($adFile) . '|' . filesize($adFile);
+            $cacheKey .= '|ad-v11|' . $adFile . '|' . filemtime($adFile) . '|' . filesize($adFile);
         }
         $key = sha1($cacheKey);
         $cacheFile = $cacheDir . DIRECTORY_SEPARATOR . $key . '.' . $outFormat;
@@ -109,8 +108,8 @@ class ImageController extends Controller
                 $contents = $adFile !== null
                     ? $adComposer->compose($realPath, $adFile, $geometry, $outFormat)
                     : (extension_loaded('imagick')
-                        ? $this->resizeWithImagick($realPath, $size, $fit, $outFormat)
-                        : $this->resizeWithGd($realPath, $size, $fit, $outFormat));
+                        ? $this->resizeWithImagick($realPath, $resizeSize, $resizeFit, $outFormat)
+                        : $this->resizeWithGd($realPath, $resizeSize, $resizeFit, $outFormat));
             } catch (\RuntimeException $e) {
                 abort(422, $e->getMessage());
             }
@@ -120,17 +119,11 @@ class ImageController extends Controller
                 @rename($tmp, $cacheFile);
             } else {
                 // cache dir not writable: still answer the request
-                return response($contents, 200, [
-                    'Content-Type' => $outMime,
-                    'Cache-Control' => 'public, max-age=86400',
-                ]);
+                return response($contents, 200, $responseHeaders);
             }
         }
 
-        return response()->file($cacheFile, [
-            'Content-Type' => $outMime,
-            'Cache-Control' => 'public, max-age=86400',
-        ]);
+        return response()->file($cacheFile, $responseHeaders);
     }
 
     /** Work out source crop rectangle and destination size. */
@@ -160,12 +153,7 @@ class ImageController extends Controller
                 $img->setImagePage(0, 0, 0, 0);
             }
 
-            $upscale = $dw > $sw;
             $img->resizeImage($dw, $dh, \Imagick::FILTER_LANCZOS, 1);
-            // Lanczos is already sharp when shrinking; when enlarging add a light unsharp mask to fight softness.
-            if (max($dw, $dh) <= 2048) {
-                $img->unsharpMaskImage(0, $upscale ? 1.0 : 0.5, $upscale ? 0.7 : 0.4, 0.02);
-            }
 
             switch ($outFormat) {
                 case 'jpeg':
@@ -173,13 +161,13 @@ class ImageController extends Controller
                     $img = $img->mergeImageLayers(\Imagick::LAYERMETHOD_FLATTEN);
                     $img->setImageFormat('jpeg');
                     $img->setImageCompression(\Imagick::COMPRESSION_JPEG);
-                    $img->setImageCompressionQuality(82);
+                    $img->setImageCompressionQuality(self::WEBP_QUALITY);
                     $img->setSamplingFactors(['1x1', '1x1', '1x1']); // no colour bleeding on sharp edges
                     $img->setInterlaceScheme(\Imagick::INTERLACE_PLANE);
                     break;
                 case 'webp':
                     $img->setImageFormat('webp');
-                    $img->setImageCompressionQuality(82);
+                    $img->setImageCompressionQuality(76);
                     break;
                 default:
                     $img->setImageFormat('png');
@@ -211,8 +199,7 @@ class ImageController extends Controller
         // GD keeps every image as a raw 4-bytes-per-pixel bitmap, so a 5000x5000 photo needs ~96 MB
         // even if the file is only 4 MB. Work out what we need and raise PHP's limit; the crop is
         // sampled straight from the source, avoiding full-size intermediate copies when enlarging.
-        $sharpen = max($dw, $dh) <= 2048;
-        $workingCopies = 1 + ($sharpen ? 1 : 0);
+        $workingCopies = 1;
         $needed = ($srcW * $srcH * 4)                       // decoded source
             + ($dw * $dh * 4 * $workingCopies)              // result and optional sharpen buffer
             + memory_get_usage() + 48 * 1024 * 1024;        // current use + safety margin
@@ -251,15 +238,11 @@ class ImageController extends Controller
 
         imagealphablending($final, false);
         imagesavealpha($final, true);
-        if ($sharpen) {
-            // gentle sharpen (kernel sums to 1, so brightness is unchanged)
-            imageconvolution($final, [[0, -0.25, 0], [-0.25, 2, -0.25], [0, -0.25, 0]], 1, 0);
-        }
 
         ob_start();
         $written = match ($outFormat) {
             'jpeg' => $this->gdJpeg($final),
-            'webp' => function_exists('imagewebp') ? imagewebp($final, null, 82) : false,
+            'webp' => function_exists('imagewebp') ? imagewebp($final, null, self::WEBP_QUALITY) : false,
             default => imagepng($final, null, 9),
         };
         $contents = ob_get_clean();
