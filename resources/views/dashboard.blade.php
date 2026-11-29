@@ -60,8 +60,10 @@
     <script src="{{ asset('vendors/simplebar/simplebar.min.js') }}"></script>
     <script src="{{ asset('assets/js/config.js') }}"></script>
     <link href="{{ asset('vendors/choices/choices.min.css') }}" rel="stylesheet">
-    <link href="{{ asset('vendors/dhtmlx-gantt/dhtmlxgantt.css') }}" rel="stylesheet">
-    <link href="{{ asset('vendors/flatpickr/flatpickr.min.css') }}" rel="stylesheet">
+    @unless (in_array(($module ?? null), ['categories', 'news-entry', 'news-management', 'site-settings'], true))
+        <link href="{{ asset('vendors/dhtmlx-gantt/dhtmlxgantt.css') }}" rel="stylesheet">
+        <link href="{{ asset('vendors/flatpickr/flatpickr.min.css') }}" rel="stylesheet">
+    @endunless
     <link rel="preconnect" href="https://fonts.googleapis.com/">
     <link rel="preconnect" href="https://fonts.gstatic.com/" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Nunito+Sans:wght@300;400;600;700;800;900&amp;display=swap" rel="stylesheet" media="print" onload="this.media='all'"><noscript><link href="https://fonts.googleapis.com/css2?family=Nunito+Sans:wght@300;400;600;700;800;900&amp;display=swap" rel="stylesheet"></noscript>

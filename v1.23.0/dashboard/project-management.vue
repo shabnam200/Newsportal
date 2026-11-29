@@ -12,7 +12,8 @@ function assetUrl(path) {
     : `${assetBase}/${normalizedPath}`
 }
 
-const pageScripts = ["../vendors/popper/popper.min.js","../vendors/bootstrap/bootstrap.min.js","../vendors/anchorjs/anchor.min.js","../vendors/is/is.min.js","../vendors/fontawesome/all.min.js","../vendors/lodash/lodash.min.js","../vendors/list.js/list.min.js","../vendors/feather-icons/feather.min.js","../vendors/dayjs/dayjs.min.js","../vendors/choices/choices.min.js","../vendors/echarts/echarts.min.js","../vendors/dhtmlx-gantt/dhtmlxgantt.js","../vendors/flatpickr/flatpickr.min.js","../assets/js/phoenix.js","../assets/js/dashboards/projectmanagement-dashboard.js"].map(assetUrl)
+const shellScripts = ["../vendors/popper/popper.min.js","../vendors/bootstrap/bootstrap.min.js","../vendors/anchorjs/anchor.min.js","../vendors/is/is.min.js","../vendors/fontawesome/all.min.js","../vendors/lodash/lodash.min.js","../vendors/list.js/list.min.js","../vendors/feather-icons/feather.min.js","../vendors/dayjs/dayjs.min.js","../vendors/choices/choices.min.js","../assets/js/phoenix.js"].map(assetUrl)
+const dashboardScripts = ["../vendors/echarts/echarts.min.js","../vendors/dhtmlx-gantt/dhtmlxgantt.js","../vendors/flatpickr/flatpickr.min.js","../assets/js/dashboards/projectmanagement-dashboard.js"].map(assetUrl)
 
 function loadScript(src) {
   return new Promise((resolve, reject) => {
@@ -37,7 +38,22 @@ function resolveInlineAssetUrls() {
 onMounted(async () => {
   resolveInlineAssetUrls()
   initializeNavigation()
-  await Promise.all(pageScripts.map(loadScript))
+  await Promise.all(shellScripts.map(loadScript))
+
+  // These large libraries are only used by the Phoenix demo dashboard. Portal
+  // modules hide that dashboard, so skip the downloads on those routes.
+  const isPortalModule = /^\/(?:categories|news|site-settings)(?:\/|$)/.test(window.location.pathname)
+  if (!isPortalModule) {
+    const loadDashboard = () => Promise.all(dashboardScripts.map(loadScript)).catch((error) => {
+      console.error('Could not load dashboard widgets', error)
+    })
+
+    if ('requestIdleCallback' in window) {
+      window.requestIdleCallback(loadDashboard, { timeout: 1500 })
+    } else {
+      window.setTimeout(loadDashboard, 250)
+    }
+  }
 })
 
 function initializeNavigation() {
