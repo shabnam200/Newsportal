@@ -15,6 +15,7 @@ use App\Http\Controllers\NewsEntryController;
 use App\Http\Controllers\NewsManagementController;
 use App\Http\Controllers\PortalAuthController;
 use App\Http\Controllers\PortalBillingController;
+use App\Http\Controllers\PortalSiteSettingsController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/media/{path}', [ImageResizeController::class, 'show'])->where('path', '.*')->name('media.show');
@@ -40,6 +41,9 @@ Route::middleware(['portal.auth', 'portal.log'])->group(function () {
     Route::put('/categories/{id}', [CategoryController::class, 'update'])->whereNumber('id')->name('categories.update');
     Route::post('/categories/{id}/toggle', [CategoryController::class, 'toggle'])->whereNumber('id')->name('categories.toggle');
     Route::delete('/categories/{id}', [CategoryController::class, 'destroy'])->whereNumber('id')->name('categories.destroy');
+
+    Route::get('/site-settings', [PortalSiteSettingsController::class, 'edit'])->name('site-settings.edit');
+    Route::post('/site-settings', [PortalSiteSettingsController::class, 'update'])->name('site-settings.update');
 
     Route::get('/news/create', [NewsEntryController::class, 'create'])->name('news.create');
     Route::post('/news', [NewsEntryController::class, 'store'])->name('news.store');

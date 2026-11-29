@@ -18,6 +18,7 @@ Route::middleware('portal.api')->group(function () {
 // Public, read-only, token-protected API. Served under /api (see bootstrap/app.php).
 Route::prefix('v1')->middleware('portal.api')->group(function () {
     Route::get('/', [TenantDataController::class, 'index']);
+    Route::get('/site-settings', [TenantDataController::class, 'siteSettings']);
     Route::get('/tables', [TenantDataController::class, 'tableList']);
     Route::get('/tables/{table}', [TenantDataController::class, 'rows'])->where('table', '[A-Za-z0-9_]+');
     Route::get('/tables/{table}/{id}', [TenantDataController::class, 'find'])->where('table', '[A-Za-z0-9_]+');

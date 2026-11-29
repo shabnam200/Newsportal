@@ -23,11 +23,39 @@ class TenantDataController extends Controller
             'portal' => ['id' => $portal->id, 'name' => $portal->portal_name],
             'tables_available' => count($this->tables()),
             'endpoints' => [
+                'GET /api/v1/site-settings' => 'public header and footer settings for this portal',
                 'GET /api/v1/tables' => 'all tables you can read',
                 'GET /api/v1/tables/{table}' => 'rows of one table (page, per_page, order_by, direction, fields, filter[column]=value)',
                 'GET /api/v1/tables/{table}/{id}' => 'one row by primary key',
             ],
         ]);
+    }
+
+    /** GET /api/v1/site-settings */
+    public function siteSettings(): JsonResponse
+    {
+        $settings = DB::connection('tenant')->table('app_config')->where('id', 1)->first([
+            'portal_name', 'portal_link', 'web_title', 'web_keyword', 'web_description',
+            'brand_logo_path', 'brand_logo_alt', 'header_tagline_bn', 'header_tagline_en',
+            'header_date_bn_enabled', 'header_date_en_enabled',
+            'portal_fb_link', 'portal_tw_link', 'portal_yt_link', 'portal_ig_link',
+            'portal_linkedin_link', 'portal_tiktok_link', 'footer_logo_path',
+            'footer_tagline_bn', 'footer_tagline_en', 'registration_no', 'editor_info_bn',
+            'editor_info_en', 'email', 'contact', 'address', 'address_en', 'footer_family_url',
+            'footer_privacy_url', 'footer_partner_name', 'footer_partner_logo_path',
+            'footer_partner_url', 'footer_copyright_bn', 'footer_copyright_en',
+            'footer_builder_name', 'footer_builder_url',
+        ]);
+
+        if (!$settings) return $this->notFound('Portal settings were not found.');
+
+        foreach (['brand_logo_path', 'footer_logo_path', 'footer_partner_logo_path'] as $field) {
+            $settings->{$field . '_url'} = $settings->{$field}
+                ? url('/' . ltrim($settings->{$field}, '/\\'))
+                : null;
+        }
+
+        return $this->json(['data' => $settings]);
     }
 
     /**

@@ -145,6 +145,7 @@ onBeforeUnmount(() => {
   <div class="card mb-3"><div class="card-header"><h4 class="card-title mb-0">News source</h4></div><div class="card-body row g-3"><div class="col-md-6"><label class="form-label">Source</label><input class="form-control" name="news_source" maxlength="150"><div class="invalid-feedback"></div></div><div class="col-md-6"><label class="form-label">Source link</label><input class="form-control" name="news_source_link" type="url" maxlength="500"><div class="invalid-feedback"></div></div></div></div>
   <div class="card mb-4"><div class="card-header"><h4 class="card-title mb-0">SEO</h4></div><div class="card-body row g-3"><div class="col-12"><label class="form-label">SEO title</label><input class="form-control" name="seo_title" maxlength="250"><div class="invalid-feedback"></div></div><div class="col-12"><label class="form-label">SEO keywords</label><input class="form-control" name="seo_keyword" maxlength="350"><div class="invalid-feedback"></div></div><div class="col-12"><label class="form-label">SEO description</label><textarea class="form-control" name="seo_description" maxlength="400" rows="3"></textarea><div class="invalid-feedback"></div></div></div></div>
  </form>
+ <div class="d-flex justify-content-end mb-4"><button type="submit" form="news-form" class="btn btn-primary news-save-button">Save news</button></div>
 </div></div>
 <div class="news-toast d-none" data-news-toast></div>
 

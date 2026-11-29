@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en-US" dir="ltr" data-navigation-type="default" data-navbar-horizontal-shape="default" class="{{ in_array(($module ?? null), ['categories', 'news-entry', 'news-management'], true) ? 'portal-module-page' : '' }}">
+<html lang="en-US" dir="ltr" data-navigation-type="default" data-navbar-horizontal-shape="default" class="{{ in_array(($module ?? null), ['categories', 'news-entry', 'news-management', 'site-settings'], true) ? 'portal-module-page' : '' }}">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -84,7 +84,7 @@
     <script>window.portalAssetBase = @json(rtrim(asset(''), '/'));</script>
     @vite('v1.23.0/src/project-management.js')
     @vite('resources/js/app.js')
-    @if (($inertiaPage ?? false) || in_array(($module ?? null), ['categories', 'news-entry'], true))
+    @if (($inertiaPage ?? false) || in_array(($module ?? null), ['categories', 'news-entry', 'site-settings'], true))
         @inertiaHead
     @endif
 </head>
@@ -103,12 +103,12 @@
 @endphp
 <style>
     /* Keep the Phoenix shell, but hide its demo dashboard while an Inertia module is active. */
-    html.portal-module-page #app .content > *:not(.footer):not(.cat-module):not(.news-module):not(#portal-inertia):not(#subscription-banner) { display: none !important; }
+    html.portal-module-page #app .content > *:not(.footer):not(.cat-module):not(.news-module):not(.site-settings-module):not(#portal-inertia):not(#subscription-banner) { display: none !important; }
     /* Keep Phoenix's own footer behaviour (absolute at the bottom of .content, so it follows the sidebar offset
        on desktop and spans the full width on phones). A fixed footer with a hard-coded left offset covered the
        page content and broke the layout on small screens. */
     html.portal-module-page #app .content { min-width: 0; }
-    html.portal-module-page #app .content > .cat-module, html.portal-module-page #app .content > .news-module, html.portal-module-page #app .content > #portal-inertia { min-width: 0; max-width: 100%; }
+    html.portal-module-page #app .content > .cat-module, html.portal-module-page #app .content > .news-module, html.portal-module-page #app .content > .site-settings-module, html.portal-module-page #app .content > #portal-inertia { min-width: 0; max-width: 100%; }
 </style>
 <style>
     .sub-toast { position: fixed; top: 5rem; left: 50%; transform: translateX(-50%); z-index: 2100; width: min(28rem, 92vw); padding: .5rem 2.5rem .5rem .75rem; font-size: .85rem; }
@@ -270,7 +270,7 @@
 @endif
 
 <div id="app"></div>
-@if (($inertiaPage ?? false) || in_array(($module ?? null), ['categories', 'news-entry'], true))
+@if (($inertiaPage ?? false) || in_array(($module ?? null), ['categories', 'news-entry', 'site-settings'], true))
     @inertia('portal-inertia')
 @endif
 
@@ -613,21 +613,22 @@
         dashboard: @json(route('dashboard')),
         categories: @json(route('categories.index')),
         news: @json(route('news.create')),
-        newsManagement: @json(route('news.index'))
+        newsManagement: @json(route('news.index')),
+        siteSettings: @json(route('site-settings.edit'))
     };
 
     var place = function () {
         var list = document.querySelector('#navbarVerticalNav');
         if (!list) return false;
-        var onDashboard = activeModule !== 'categories' && activeModule !== 'news-entry' && activeModule !== 'news-management';
-        var basicOpen = activeModule === 'categories';
+        var onDashboard = activeModule !== 'categories' && activeModule !== 'news-entry' && activeModule !== 'news-management' && activeModule !== 'site-settings';
+        var basicOpen = activeModule === 'categories' || activeModule === 'site-settings';
         list.innerHTML = '';
         list.insertAdjacentHTML('beforeend',
             '<li class="nav-item"><a class="nav-link' + (onDashboard ? ' active' : '') + '" href="' + urls.dashboard + '">' +
                 '<div class="d-flex align-items-center"><span class="nav-link-icon"><span data-feather="pie-chart"></span></span><span class="nav-link-text">Dashboard</span></div></a></li>' +
             '<li class="nav-item"><a class="nav-link' + (basicOpen ? ' active' : '') + '" href="#portal-basic-setup" role="button" data-bs-toggle="collapse" aria-expanded="' + (basicOpen ? 'true' : 'false') + '" aria-controls="portal-basic-setup">' +
                 '<div class="d-flex align-items-center"><span class="nav-link-icon"><span data-feather="settings"></span></span><span class="nav-link-text">Basic Setup</span></div></a>' +
-                '<div class="parent-wrapper"><ul class="nav collapse parent' + (basicOpen ? ' show' : '') + '" id="portal-basic-setup"><li class="nav-item"><a class="nav-link' + (basicOpen ? ' active' : '') + '" href="' + urls.categories + '"><div class="d-flex align-items-center"><span class="nav-link-text">Categories</span></div></a></li></ul></div></li>' +
+                '<div class="parent-wrapper"><ul class="nav collapse parent' + (basicOpen ? ' show' : '') + '" id="portal-basic-setup"><li class="nav-item"><a class="nav-link' + (activeModule === 'categories' ? ' active' : '') + '" href="' + urls.categories + '"><div class="d-flex align-items-center"><span class="nav-link-text">Categories</span></div></a></li><li class="nav-item"><a class="nav-link' + (activeModule === 'site-settings' ? ' active' : '') + '" href="' + urls.siteSettings + '"><div class="d-flex align-items-center"><span class="nav-link-text">Portal Info</span></div></a></li></ul></div></li>' +
             '<li class="nav-item"><a class="nav-link' + (activeModule === 'news-entry' ? ' active' : '') + '" href="' + urls.news + '">' +
                 '<div class="d-flex align-items-center"><span class="nav-link-icon"><span data-feather="file-text"></span></span><span class="nav-link-text">News Entry</span></div></a></li>' +
             '<li class="nav-item"><a class="nav-link' + (activeModule === 'news-management' ? ' active' : '') + '" href="' + urls.newsManagement + '">' +

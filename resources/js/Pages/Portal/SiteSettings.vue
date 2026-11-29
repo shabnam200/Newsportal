@@ -1,0 +1,99 @@
+<script setup>
+import { onMounted } from 'vue'
+import { useForm, usePage } from '@inertiajs/vue3'
+
+const props = defineProps({ settings: { type: Object, required: true }, saveUrl: { type: String, required: true } })
+const page = usePage()
+const form = useForm({
+  ...props.settings,
+  brand_logo: null,
+  footer_logo: null,
+  footer_partner_logo: null,
+  remove_brand_logo: false,
+  remove_footer_logo: false,
+  remove_footer_partner_logo: false,
+  header_date_bn_enabled: Boolean(Number(props.settings.header_date_bn_enabled ?? 1)),
+  header_date_en_enabled: Boolean(Number(props.settings.header_date_en_enabled ?? 1)),
+})
+
+function imageUrl(path) {
+  return path ? `${window.portalAssetBase}/${String(path).replace(/^\/+/, '')}` : ''
+}
+
+function save() {
+  form.post(props.saveUrl, { forceFormData: true, preserveScroll: true })
+}
+
+onMounted(() => {
+  const root = document.getElementById('portal-inertia')
+  const content = document.querySelector('#app .content')
+  if (root && content && root.parentElement !== content) content.appendChild(root)
+})
+</script>
+
+<template>
+  <div class="site-settings-module">
+    <div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-4">
+      <div><h2 class="mb-2 text-body-emphasis">Portal Info</h2><h5 class="text-body-tertiary fw-semibold mb-0">Manage the public identity and contact details for your news portal</h5></div>
+      <button class="btn btn-primary" type="button" :disabled="form.processing" @click="save">{{ form.processing ? 'Saving…' : 'Save settings' }}</button>
+    </div>
+    <div v-if="page.props.flash?.success" class="alert alert-subtle-success" role="status">{{ page.props.flash.success }}</div>
+    <div v-if="Object.keys(form.errors).length" class="alert alert-subtle-danger" role="alert"><div v-for="(message, field) in form.errors" :key="field">{{ message }}</div></div>
+
+    <form @submit.prevent="save">
+      <section class="card mb-3"><div class="card-header"><h4 class="card-title mb-0">Portal identity and header</h4></div><div class="card-body"><div class="row g-3">
+        <div class="col-md-6"><label class="form-label">Portal name <span class="text-danger">*</span></label><input v-model="form.portal_name" class="form-control" maxlength="50" required><div v-if="form.errors.portal_name" class="invalid-feedback d-block">{{ form.errors.portal_name }}</div></div>
+        <div class="col-md-6"><label class="form-label">Website URL</label><input v-model="form.portal_link" class="form-control" maxlength="250" placeholder="https://example.com"></div>
+        <div class="col-md-6"><label class="form-label">Browser / SEO title</label><input v-model="form.web_title" class="form-control" maxlength="100"></div>
+        <div class="col-md-6"><label class="form-label">SEO keywords</label><input v-model="form.web_keyword" class="form-control" maxlength="255"></div>
+        <div class="col-12"><label class="form-label">SEO description</label><textarea v-model="form.web_description" class="form-control" rows="2" maxlength="500"></textarea></div>
+        <div class="col-md-6"><label class="form-label">Logo description (alt text)</label><input v-model="form.brand_logo_alt" class="form-control" maxlength="150"></div>
+        <div class="col-md-6"><label class="form-label">Header logo</label><input class="form-control" type="file" accept="image/jpeg,image/png,image/webp,image/gif" @input="form.brand_logo = $event.target.files[0] || null; form.remove_brand_logo = false"><img v-if="settings.brand_logo_path && !form.remove_brand_logo && !form.brand_logo" :src="imageUrl(settings.brand_logo_path)" class="site-logo-preview mt-2" alt="Current header logo"><div v-if="settings.brand_logo_path" class="form-check mt-2"><input id="remove-brand-logo" v-model="form.remove_brand_logo" class="form-check-input" type="checkbox"><label class="form-check-label" for="remove-brand-logo">Remove current logo</label></div><div v-if="form.errors.brand_logo" class="invalid-feedback d-block">{{ form.errors.brand_logo }}</div></div>
+        <div class="col-md-6"><label class="form-label">Header slogan (Bangla)</label><input v-model="form.header_tagline_bn" class="form-control" maxlength="255"></div>
+        <div class="col-md-6"><label class="form-label">Header slogan (English)</label><input v-model="form.header_tagline_en" class="form-control" maxlength="255"></div>
+        <div class="col-12"><div class="form-label mb-2">Show date in header</div><div class="d-flex flex-wrap gap-4"><div class="form-check"><input id="show-date-bn" v-model="form.header_date_bn_enabled" class="form-check-input" type="checkbox"><label class="form-check-label" for="show-date-bn">Bangla date</label></div><div class="form-check"><input id="show-date-en" v-model="form.header_date_en_enabled" class="form-check-input" type="checkbox"><label class="form-check-label" for="show-date-en">English date</label></div></div></div>
+      </div></div></section>
+
+      <section class="card mb-3"><div class="card-header"><h4 class="card-title mb-0">Social links</h4></div><div class="card-body"><div class="row g-3">
+        <div class="col-md-6"><label class="form-label">Facebook</label><input v-model="form.portal_fb_link" class="form-control" type="url" placeholder="https://facebook.com/…"></div>
+        <div class="col-md-6"><label class="form-label">X / Twitter</label><input v-model="form.portal_tw_link" class="form-control" type="url" placeholder="https://x.com/…"></div>
+        <div class="col-md-6"><label class="form-label">YouTube</label><input v-model="form.portal_yt_link" class="form-control" type="url" placeholder="https://youtube.com/…"></div>
+        <div class="col-md-6"><label class="form-label">Instagram</label><input v-model="form.portal_ig_link" class="form-control" type="url" placeholder="https://instagram.com/…"></div>
+        <div class="col-md-6"><label class="form-label">LinkedIn</label><input v-model="form.portal_linkedin_link" class="form-control" type="url" placeholder="https://linkedin.com/…"></div>
+        <div class="col-md-6"><label class="form-label">TikTok</label><input v-model="form.portal_tiktok_link" class="form-control" type="url" placeholder="https://tiktok.com/@…"></div>
+      </div></div></section>
+
+      <section class="card mb-3"><div class="card-header"><h4 class="card-title mb-0">Footer content</h4></div><div class="card-body"><div class="row g-3">
+        <div class="col-md-6"><label class="form-label">Footer logo</label><input class="form-control" type="file" accept="image/jpeg,image/png,image/webp,image/gif" @input="form.footer_logo = $event.target.files[0] || null; form.remove_footer_logo = false"><img v-if="settings.footer_logo_path && !form.remove_footer_logo" :src="imageUrl(settings.footer_logo_path)" class="site-logo-preview mt-2" alt="Current footer logo"><div v-if="settings.footer_logo_path" class="form-check mt-2"><input id="remove-footer-logo" v-model="form.remove_footer_logo" class="form-check-input" type="checkbox"><label class="form-check-label" for="remove-footer-logo">Remove current footer logo</label></div></div>
+        <div class="col-md-6"><label class="form-label">Government registration number</label><input v-model="form.registration_no" class="form-control" maxlength="100"></div>
+        <div class="col-md-6"><label class="form-label">Footer introduction (Bangla)</label><textarea v-model="form.footer_tagline_bn" class="form-control" rows="3" maxlength="5000"></textarea></div>
+        <div class="col-md-6"><label class="form-label">Footer introduction (English)</label><textarea v-model="form.footer_tagline_en" class="form-control" rows="3" maxlength="5000"></textarea></div>
+        <div class="col-md-6"><label class="form-label">Editor / team information (Bangla)</label><textarea v-model="form.editor_info_bn" class="form-control" rows="3" maxlength="5000" placeholder="সম্পাদক, উপ-সম্পাদক ইত্যাদি"></textarea></div>
+        <div class="col-md-6"><label class="form-label">Editor / team information (English)</label><textarea v-model="form.editor_info_en" class="form-control" rows="3" maxlength="5000"></textarea></div>
+        <div class="col-md-6"><label class="form-label">Public email</label><input v-model="form.email" class="form-control" type="email" maxlength="100"></div>
+        <div class="col-md-6"><label class="form-label">Public phone number(s)</label><input v-model="form.contact" class="form-control" maxlength="100"></div>
+        <div class="col-md-6"><label class="form-label">Address (Bangla)</label><textarea v-model="form.address" class="form-control" rows="2" maxlength="100"></textarea></div>
+        <div class="col-md-6"><label class="form-label">Address (English)</label><textarea v-model="form.address_en" class="form-control" rows="2" maxlength="255"></textarea></div>
+        <div class="col-md-6"><label class="form-label">Family / About link</label><input v-model="form.footer_family_url" class="form-control" type="url" placeholder="https://example.com/about"></div>
+        <div class="col-md-6"><label class="form-label">Privacy Policy link</label><input v-model="form.footer_privacy_url" class="form-control" type="url" placeholder="https://example.com/privacy"></div>
+        <div class="col-md-6"><label class="form-label">Partner / developer name</label><input v-model="form.footer_partner_name" class="form-control" maxlength="150"></div>
+        <div class="col-md-6"><label class="form-label">Partner website</label><input v-model="form.footer_partner_url" class="form-control" type="url" placeholder="https://example.com"></div>
+        <div class="col-md-6"><label class="form-label">Partner logo</label><input class="form-control" type="file" accept="image/jpeg,image/png,image/webp,image/gif" @input="form.footer_partner_logo = $event.target.files[0] || null; form.remove_footer_partner_logo = false"><img v-if="settings.footer_partner_logo_path && !form.remove_footer_partner_logo" :src="imageUrl(settings.footer_partner_logo_path)" class="site-logo-preview mt-2" alt="Current partner logo"><div v-if="settings.footer_partner_logo_path" class="form-check mt-2"><input id="remove-partner-logo" v-model="form.remove_footer_partner_logo" class="form-check-input" type="checkbox"><label class="form-check-label" for="remove-partner-logo">Remove current partner logo</label></div></div>
+        <div class="col-md-6"><label class="form-label">Builder / credit name</label><input v-model="form.footer_builder_name" class="form-control" maxlength="150"></div>
+        <div class="col-md-6"><label class="form-label">Builder / credit link</label><input v-model="form.footer_builder_url" class="form-control" type="url" placeholder="https://example.com"></div>
+        <div class="col-md-6"><label class="form-label">Copyright (Bangla)</label><input v-model="form.footer_copyright_bn" class="form-control" maxlength="255"></div>
+        <div class="col-md-6"><label class="form-label">Copyright (English)</label><input v-model="form.footer_copyright_en" class="form-control" maxlength="255"></div>
+      </div></div></section>
+      <div class="d-flex justify-content-end mb-4"><button class="btn btn-primary" type="submit" :disabled="form.processing">{{ form.processing ? 'Saving…' : 'Save settings' }}</button></div>
+    </form>
+  </div>
+</template>
+
+<style scoped>
+.site-settings-module { width: 100%; }
+.site-settings-module .card-header { padding: .75rem 1rem; }
+.site-settings-module .card-body { padding: 1rem; }
+.site-settings-module .row.g-3 { --bs-gutter-y: .6rem; }
+.site-settings-module .form-label { margin-bottom: .3rem; }
+.site-logo-preview { display: block; max-width: 13rem; max-height: 6rem; object-fit: contain; border: 1px solid var(--phoenix-border-color); border-radius: .375rem; padding: .4rem; }
+</style>
