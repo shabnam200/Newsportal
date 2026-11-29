@@ -36,7 +36,7 @@ class NewsManagementController extends Controller
                     ->orWhere('n.news_details_brief', 'like', "%{$q}%")
                     ->orWhere('n.news_reporter', 'like', "%{$q}%");
             }))
-            ->when(in_array($status, ['0', '1'], true), fn ($query) => $query->where('n.news_status', (int) $status))
+            ->when(array_key_exists((int) $status, config('news.status')) && (string) $status !== '', fn ($query) => $query->where('n.news_status', (int) $status))
             ->orderByDesc('n.news_pub_date')->orderByDesc('n.news_pub_time')->orderByDesc('n.news_id')
             ->paginate(20)->withQueryString();
 
@@ -118,6 +118,9 @@ class NewsManagementController extends Controller
                 ->get(['id', 'parent_id', 'level', 'name', 'status']),
             'newsTypes' => $db->table('news_type_info')->orderBy('news_type_id')->get(['news_type_id', 'type_name', 'type_status']),
             'statusOptions' => config('news.status'),
+            'jqueryUrl' => asset('vendors/jquery/jquery.min.js'),
+            'summernoteUrl' => asset('vendors/summernote/summernote-lite.min.js'),
+            'summernoteCssUrl' => asset('vendors/summernote/summernote-lite.min.css'),
             'updateUrl' => route('news.update', $id),
             'managementUrl' => route('news.index'),
         ])->rootView('dashboard')->withViewData([
@@ -144,6 +147,7 @@ class NewsManagementController extends Controller
             'seo_title' => ['nullable', 'string', 'max:250'], 'seo_keyword' => ['nullable', 'string', 'max:350'], 'seo_description' => ['nullable', 'string', 'max:400'],
             'sections' => ['required', 'array', 'size:' . $sectionCount], 'sections.*.text' => ['nullable', 'string'],
             'sections.*.caption' => ['nullable', 'string', 'max:300'],
+            'sections.*.image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp,gif', 'max:10240'],
         ]);
         $data = $validator->validate();
 
@@ -168,6 +172,23 @@ class NewsManagementController extends Controller
 
         $zone = $db->table('app_config')->value('time_zone') ?: 'Asia/Dhaka';
         $now = now($zone);
+        $portalId = (int) $request->attributes->get('portal')->id;
+        $replacementPaths = [];
+        $newFiles = [];
+        $oldFiles = [];
+        foreach ($mediaRows as $index => $media) {
+            $file = $request->file("sections.{$index}.image");
+            if (!$file || (int) $media->media_type !== 1) continue;
+
+            $directory = public_path('images/news/' . $portalId . '/' . $now->format('Y/m'));
+            File::ensureDirectoryExists($directory);
+            $filename = $id . '_' . (int) $media->section_no . '_' . Str::random(12) . '.' . strtolower($file->guessExtension());
+            $file->move($directory, $filename);
+            $path = 'images/news/' . $portalId . '/' . $now->format('Y/m') . '/' . $filename;
+            $replacementPaths[$index] = $path;
+            $newFiles[] = public_path($path);
+            if ($media->img_path) $oldFiles[] = $media->img_path;
+        }
         $info = $db->table('news_info')->where('news_id', $id)->first();
         $details = '';
         $coverCaption = $info->img_caption ?? '';
@@ -179,7 +200,7 @@ class NewsManagementController extends Controller
             $details .= '<div class="news-section" data-section="' . $number . '">' . $text;
 
             if ((int) $media->media_type === 1) {
-                $path = (string) $media->img_path;
+                $path = (string) ($replacementPaths[$index] ?? $media->img_path);
                 $imageUrl = url('/' . ltrim($path, '/\\'));
                 $details .= '<figure class="news-media"><img src="' . e($imageUrl) . '" alt="' . e($caption) . '">';
                 if ($caption !== '') $details .= '<figcaption>' . e($caption) . '</figcaption>';
@@ -196,15 +217,25 @@ class NewsManagementController extends Controller
             $details = '<div class="news-section" data-section="1">' . $this->sanitizeHtml((string) ($data['sections'][0]['text'] ?? '')) . '</div>';
         }
 
-        $db->transaction(function () use ($db, $id, $data, $reporters, $tags, $now, $details, $coverCaption, $mediaRows) {
+        try {
+        $db->transaction(function () use ($db, $id, $data, $reporters, $tags, $now, $details, $coverCaption, $mediaRows, $replacementPaths) {
             $reporterText = implode(', ', $reporters);
-            $db->table('news_common_info')->where('news_id', $id)->update([
+            $coverReplacement = null;
+            foreach ($mediaRows as $index => $media) {
+                if ((bool) $media->is_cover && isset($replacementPaths[$index])) {
+                    $coverReplacement = '.' . pathinfo($replacementPaths[$index], PATHINFO_EXTENSION);
+                    break;
+                }
+            }
+            $commonUpdate = [
                 'news_headline' => $data['news_headline'], 'headline_tag' => $data['headline_tag'] ?? '',
                 'news_details_brief' => $data['news_details_brief'] ?? '', 'news_reporter' => mb_substr($reporterText, 0, 100),
                 'cat_id' => $data['cat_id'], 'cat_child_1' => $data['cat_child_1'] ?? 0, 'cat_child_2' => $data['cat_child_2'] ?? 0,
                 'news_status' => $data['news_status'], 'news_type' => $data['news_type'],
                 'news_mod_date' => $now->toDateString(), 'news_mod_time' => $now->format('H:i:s'),
-            ]);
+            ];
+            if ($coverReplacement !== null) $commonUpdate['img_ext'] = $coverReplacement;
+            $db->table('news_common_info')->where('news_id', $id)->update($commonUpdate);
 
             $infoUpdate = [
                 'news_slug' => Str::slug($data['news_headline']) ?: 'news-' . $id,
@@ -213,9 +244,11 @@ class NewsManagementController extends Controller
                 'news_source_link' => $data['news_source_link'] ?? '',
             ];
             foreach ($mediaRows as $index => $media) {
-                $db->table('news_image_info')->where('id', $media->id)->update([
+                $mediaUpdate = [
                     'caption' => trim((string) ($data['sections'][$index]['caption'] ?? '')),
-                ]);
+                ];
+                if (isset($replacementPaths[$index])) $mediaUpdate['img_path'] = $replacementPaths[$index];
+                $db->table('news_image_info')->where('id', $media->id)->update($mediaUpdate);
             }
             if ($db->table('news_info')->where('news_id', $id)->exists()) {
                 $db->table('news_info')->where('news_id', $id)->update($infoUpdate);
@@ -244,6 +277,20 @@ class NewsManagementController extends Controller
             if ($seoId) $db->table('news_seo_info')->where('news_seo_id', $seoId)->update($seo);
             else $db->table('news_seo_info')->insert($seo + ['news_id' => $id]);
         });
+        } catch (\Throwable $exception) {
+            File::delete($newFiles);
+            throw $exception;
+        }
+
+        $base = realpath(public_path("images/news/{$portalId}"));
+        if ($base) {
+            foreach ($oldFiles as $path) {
+                $relative = ltrim(str_replace('\\', '/', (string) $path), '/');
+                if (str_contains($relative, '..') || !str_starts_with($relative, "images/news/{$portalId}/")) continue;
+                $real = realpath(public_path($relative));
+                if ($real && str_starts_with($real, $base . DIRECTORY_SEPARATOR) && is_file($real)) File::delete($real);
+            }
+        }
 
         return redirect()->route('news.index')->with('success', 'News updated successfully.');
     }

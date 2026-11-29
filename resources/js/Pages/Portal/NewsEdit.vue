@@ -1,11 +1,12 @@
-<script setup>
-import { computed, onMounted, ref } from 'vue'
+﻿<script setup>
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { Head, Link, useForm, usePage } from '@inertiajs/vue3'
 import Icon from '../../Components/Icon.vue'
 
 const props = defineProps({
   newsId: { type: Number, required: true }, article: { type: Object, required: true }, sections: { type: Array, required: true },
   categories: { type: Array, required: true }, newsTypes: { type: Array, required: true }, statusOptions: { type: Object, required: true },
+  jqueryUrl: { type: String, required: true }, summernoteUrl: { type: String, required: true }, summernoteCssUrl: { type: String, required: true },
   updateUrl: { type: String, required: true }, managementUrl: { type: String, required: true },
 })
 
@@ -13,16 +14,27 @@ const page = usePage()
 const form = useForm({
   ...props.article,
   tags: '',
-  sections: props.sections.map((section) => ({ ...section })),
+  sections: props.sections.map((section) => ({ ...section, image: null })),
 })
 const tagItems = ref((props.article.tags || '').split(',').map((tag) => tag.trim()).filter(Boolean))
 const tagDraft = ref('')
+let summernoteFields = []
+
+function loadScript(src) {
+  return new Promise((resolve, reject) => {
+    const script = document.createElement('script')
+    script.src = src
+    script.onload = resolve
+    script.onerror = () => reject(new Error(`Could not load ${src}`))
+    document.head.appendChild(script)
+  })
+}
 
 const topCategories = computed(() => props.categories.filter((category) => Number(category.level) === 1))
 const subCategories = computed(() => props.categories.filter((category) => Number(category.level) === 2 && Number(category.parent_id) === Number(form.cat_id)))
 const subSubCategories = computed(() => props.categories.filter((category) => Number(category.level) === 3 && Number(category.parent_id) === Number(form.cat_child_1)))
 
-onMounted(() => {
+onMounted(async () => {
   const root = document.getElementById('portal-inertia')
   let attempts = 0
   const timer = window.setInterval(() => {
@@ -33,6 +45,34 @@ onMounted(() => {
       window.clearInterval(timer)
     } else if (attempts >= 300) window.clearInterval(timer)
   }, 100)
+
+  if (!window.jQuery) await loadScript(props.jqueryUrl)
+  if (!window.jQuery.fn.summernote) await loadScript(props.summernoteUrl)
+  if (!document.getElementById('news-edit-summernote-css')) {
+    const css = document.createElement('link')
+    css.id = 'news-edit-summernote-css'
+    css.rel = 'stylesheet'
+    css.href = props.summernoteCssUrl
+    document.head.appendChild(css)
+  }
+  const $ = window.jQuery
+  summernoteFields = [...document.querySelectorAll('.news-edit-summernote')]
+  summernoteFields.forEach((field, index) => {
+    $(field).summernote({
+      height: 180,
+      toolbar: [['style', ['style']], ['font', ['bold', 'italic', 'underline']], ['para', ['ul', 'ol']], ['insert', ['link']], ['history', ['undo', 'redo']]],
+      styleTags: ['p', 'h2', 'h3', 'h4'],
+      callbacks: { onChange: (contents) => { form.sections[index].text = contents } },
+    })
+  })
+})
+
+onBeforeUnmount(() => {
+  if (!window.jQuery?.fn?.summernote) return
+  summernoteFields.forEach((field) => {
+    if (window.jQuery(field).next('.note-editor').length) window.jQuery(field).summernote('destroy')
+  })
+  summernoteFields = []
 })
 
 function changeCategory() {
@@ -42,14 +82,6 @@ function changeCategory() {
 
 function changeSubCategory() {
   form.cat_child_2 = ''
-}
-
-function saveSectionText(section, event) {
-  section.text = event.currentTarget.innerHTML
-}
-
-function formatText(command) {
-  document.execCommand(command, false)
 }
 
 function addTag() {
@@ -74,7 +106,7 @@ function removeTag(index) {
 
 function submit() {
   form.tags = tagItems.value.join(', ')
-  form.put(props.updateUrl, { preserveScroll: true })
+  form.put(props.updateUrl, { preserveScroll: true, forceFormData: true })
 }
 </script>
 
@@ -82,7 +114,7 @@ function submit() {
   <Head :title="`Edit news #${newsId}`" />
   <div class="news-edit-page">
     <div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-4">
-      <div><h2 class="mb-2 text-body-emphasis">Edit news</h2><h5 class="text-body-tertiary fw-semibold mb-0">Story #{{ newsId }} · media files are preserved while you edit the text and story details.</h5></div>
+      <div><h2 class="mb-2 text-body-emphasis">Edit news</h2><h5 class="text-body-tertiary fw-semibold mb-0">Story #{{ newsId }} Â· media files are preserved while you edit the text and story details.</h5></div>
       <Link class="btn btn-phoenix-secondary" :href="managementUrl"><Icon name="arrow-left" class="me-2" />Back to news</Link>
     </div>
 
@@ -107,16 +139,21 @@ function submit() {
 
       <div class="card mb-3"><div class="card-header"><h4 class="card-title mb-0">News details</h4></div><div class="card-body"><div v-for="(section, index) in form.sections" :key="section.section_no" class="news-section-card">
         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3"><h5 class="mb-0">Para {{ index + 1 }}</h5><span v-if="section.media_type === 1" class="badge badge-phoenix badge-phoenix-info">Image section</span><span v-else-if="section.media_type === 2" class="badge badge-phoenix badge-phoenix-primary">Video section</span><span v-else class="badge badge-phoenix badge-phoenix-secondary">Text section</span></div>
-        <div v-if="section.media_url" class="mb-3"><img class="news-edit-media-preview" :src="section.media_url" alt="News media"><div class="form-text">Existing image is retained. Contact image sections are not replaced from this page.</div></div>
+        <div v-if="section.media_type === 1" class="mb-3">
+          <img class="news-edit-media-preview d-block mb-2" :src="section.media_url" alt="Current news image">
+          <label class="form-label">Replace image</label>
+          <input class="form-control" type="file" accept="image/jpeg,image/png,image/webp,image/gif" @change="section.image = $event.target.files?.[0] || null">
+          <div class="form-text">{{ section.image ? `Selected: ${section.image.name}` : 'Choose a new image to replace the current one. Leave empty to keep it.' }}</div>
+          <div v-if="form.errors[`sections.${index}.image`]" class="invalid-feedback d-block">{{ form.errors[`sections.${index}.image`] }}</div>
+        </div>
         <div v-else-if="section.video_link" class="mb-3"><a :href="section.video_link" target="_blank" rel="noopener">{{ section.video_link }}</a><div class="form-text">Existing video link is retained.</div></div>
         <div v-if="section.media_type !== 0" class="mb-3"><label class="form-label">Media caption</label><input v-model="section.caption" class="form-control" maxlength="300"></div>
         <label class="form-label">Section text</label>
-        <div class="btn-toolbar mb-2" role="toolbar" aria-label="Text formatting"><div class="btn-group btn-group-sm"><button class="btn btn-phoenix-secondary" type="button" title="Bold" @mousedown.prevent @click="formatText('bold')"><b>B</b></button><button class="btn btn-phoenix-secondary" type="button" title="Italic" @mousedown.prevent @click="formatText('italic')"><i>I</i></button><button class="btn btn-phoenix-secondary" type="button" title="Underline" @mousedown.prevent @click="formatText('underline')"><u>U</u></button><button class="btn btn-phoenix-secondary" type="button" title="Bulleted list" @mousedown.prevent @click="formatText('insertUnorderedList')">• List</button></div></div>
-        <div class="form-control news-rich-editor" contenteditable="true" :aria-label="`News section ${index + 1} text`" :data-section="section.section_no" v-html="section.text" @blur="saveSectionText(section, $event)"></div>
+        <textarea class="form-control news-edit-summernote" :aria-label="`News section ${index + 1} text`" :value="section.text"></textarea>
         <div v-if="form.errors[`sections.${index}.text`]" class="invalid-feedback d-block">{{ form.errors[`sections.${index}.text`] }}</div>
       </div><div v-if="form.errors.sections" class="invalid-feedback d-block">{{ form.errors.sections }}</div></div></div>
 
-      <div class="card mb-3"><div class="card-header"><h4 class="card-title mb-0">Tags</h4></div><div class="card-body"><label class="form-label">Tags</label><div class="news-tag-input form-control d-flex flex-wrap align-items-center gap-1" @click="$refs.tagInput.focus()"><span v-for="(tag, index) in tagItems" :key="`${tag}-${index}`" class="news-tag-chip">{{ tag }}<button type="button" :aria-label="`Remove ${tag}`" @click.stop="removeTag(index)">×</button></span><input ref="tagInput" v-model="tagDraft" class="news-tag-draft" maxlength="250" placeholder="Type a tag and press Enter" :disabled="tagItems.length >= 20" @keydown="handleTagKeydown"></div><div class="form-text">Press Enter or comma to add a tag. Up to 20 tags, 250 characters each.</div></div></div>
+      <div class="card mb-3"><div class="card-header"><h4 class="card-title mb-0">Tags</h4></div><div class="card-body"><label class="form-label">Tags</label><div class="news-tag-input form-control d-flex flex-wrap align-items-center gap-1" @click="$refs.tagInput.focus()"><span v-for="(tag, index) in tagItems" :key="`${tag}-${index}`" class="news-tag-chip">{{ tag }}<button type="button" :aria-label="`Remove ${tag}`" @click.stop="removeTag(index)">Ã—</button></span><input ref="tagInput" v-model="tagDraft" class="news-tag-draft" maxlength="250" placeholder="Type a tag and press Enter" :disabled="tagItems.length >= 20" @keydown="handleTagKeydown"></div><div class="form-text">Press Enter or comma to add a tag. Up to 20 tags, 250 characters each.</div></div></div>
       <div class="card mb-3"><div class="card-header"><h4 class="card-title mb-0">Reporter</h4></div><div class="card-body"><label class="form-label">Reporter names</label><input v-model="form.reporter_names" class="form-control" name="reporter_names" maxlength="1000" placeholder="Separate names with commas"><div class="form-text">The names are kept on this portal's news record.</div><div v-if="form.errors.reporter_names" class="invalid-feedback d-block">{{ form.errors.reporter_names }}</div></div></div>
       <div class="card mb-3"><div class="card-header"><h4 class="card-title mb-0">News source</h4></div><div class="card-body row g-3"><div class="col-md-6"><label class="form-label">Source</label><input v-model="form.news_source" class="form-control" name="news_source" maxlength="150"></div><div class="col-md-6"><label class="form-label">Source link</label><input v-model="form.news_source_link" class="form-control" name="news_source_link" type="url" maxlength="500"><div v-if="form.errors.news_source_link" class="invalid-feedback d-block">{{ form.errors.news_source_link }}</div></div></div></div>
       <div class="card mb-4"><div class="card-header"><h4 class="card-title mb-0">SEO</h4></div><div class="card-body row g-3"><div class="col-12"><label class="form-label">SEO title</label><input v-model="form.seo_title" class="form-control" name="seo_title" maxlength="250"></div><div class="col-12"><label class="form-label">SEO keywords</label><input v-model="form.seo_keyword" class="form-control" name="seo_keyword" maxlength="350"></div><div class="col-12"><label class="form-label">SEO description</label><textarea v-model="form.seo_description" class="form-control" name="seo_description" maxlength="400" rows="3"></textarea></div></div></div>
@@ -129,12 +166,8 @@ function submit() {
 <style scoped>
 .news-section-card { border: 1px solid var(--phoenix-border-color); border-radius: .5rem; padding: 1rem; margin-bottom: 1rem; }
 .news-section-card:last-child { margin-bottom: 0; }
-.news-rich-editor { overflow-wrap: anywhere; }
-.btn-toolbar { overflow-x: auto; flex-wrap: nowrap; }
 @media (max-width: 575.98px) { .news-section-card { padding: .75rem; } }
 .news-edit-media-preview { max-width: min(100%, 24rem); max-height: 16rem; object-fit: contain; border-radius: .4rem; background: var(--phoenix-secondary-bg); }
-.news-rich-editor { min-height: 9rem; overflow-y: auto; }
-.news-rich-editor:focus { border-color: var(--phoenix-primary); box-shadow: 0 0 0 .15rem rgba(var(--phoenix-primary-rgb), .15); outline: 0; }
 .news-tag-input { min-height: 2.75rem; height: auto; cursor: text; }
 .news-tag-chip { display: inline-flex; align-items: center; gap: .3rem; padding: .15rem .4rem .15rem .6rem; border-radius: .3rem; background: var(--phoenix-primary-bg-subtle); color: var(--phoenix-emphasis-color); font-size: .8rem; }
 .news-tag-chip button { border: 0; padding: 0; background: transparent; color: var(--phoenix-secondary-color); line-height: 1; cursor: pointer; }

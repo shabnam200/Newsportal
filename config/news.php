@@ -1,6 +1,14 @@
 <?php
 
 return [
-    'status' => [0 => 'Draft', 1 => 'Published'],
-    'default_status' => 1,
+    'status' => [
+        0 => 'Inactive news',
+        1 => 'Lead news',
+        2 => 'Top news',
+        3 => 'Breaking news',
+        5 => 'General news',
+        6 => 'Selective news',
+        7 => 'Draft',
+    ],
+    'default_status' => 5,
 ];

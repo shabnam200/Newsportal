@@ -35,7 +35,7 @@ function removeNews(item) {
 }
 
 function statusTone(status) {
-  return Number(status) === 1 ? 'success' : 'secondary'
+  return ({ 0: 'secondary', 1: 'success', 2: 'primary', 3: 'danger', 5: 'info', 6: 'warning', 7: 'secondary' })[Number(status)] || 'secondary'
 }
 
 function search() {
