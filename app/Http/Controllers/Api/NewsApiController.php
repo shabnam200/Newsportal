@@ -1,0 +1,207 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Http\Controllers\Controller;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+
+/** Read-only news API. Every query runs against the token-selected tenant database. */
+class NewsApiController extends Controller
+{
+    private const PUBLIC_STATUSES = [1, 2, 3, 5, 6];
+
+    private const LIST_FIELDS = [
+        'news_id', 'news_headline', 'headline_tag', 'news_details_brief', 'news_sub_headline', 'news_slug',
+        'news_reporter', 'reporter_names', 'img_ext', 'cat_id', 'cat_child_1', 'cat_child_2',
+        'category_name', 'category_en_name', 'sub_category_name', 'sub_category_en_name',
+        'sub_sub_category_name', 'sub_sub_category_en_name', 'news_status', 'news_type', 'type_name',
+        'news_pub_date', 'news_pub_time', 'publisher_name', 'approver_name',
+        'cover_img', 'cover_caption', 'img_caption', 'photo_paths', 'video_links', 'video_link',
+        'news_source', 'news_source_link',
+    ];
+
+    /** GET /api/v1/news */
+    public function index(Request $request): JsonResponse
+    {
+        return $this->listing($request);
+    }
+
+    /** GET /api/v1/news/status/{status} and legacy get-news-by-status */
+    public function byStatus(Request $request, string $status, ?string $limit = null): JsonResponse
+    {
+        $id = $this->statusId($status);
+        if ($id === null) return $this->error('invalid_status', 'Use a configured public status ID or name.', 422);
+        if (!in_array($id, self::PUBLIC_STATUSES, true)) {
+            return $this->error('status_not_public', 'Inactive and draft news are not available through the public API.', 422);
+        }
+
+        if ($limit !== null) $request->query->set('per_page', $limit);
+
+        return $this->listing($request, $id);
+    }
+
+    /** GET /api/v1/news/type/{type} and legacy get-news-by-type */
+    public function byType(Request $request, string $type, ?string $limit = null): JsonResponse
+    {
+        $typeId = $this->typeId($type);
+        if ($typeId === null) return $this->error('invalid_type', 'Use a news type ID or slug such as normal, photo, or video.', 422);
+        if ($limit !== null) $request->query->set('per_page', $limit);
+
+        return $this->listing($request, null, $typeId);
+    }
+
+    /** GET /api/v1/news/category/{categoryId} and legacy get-news-by-category */
+    public function byCategory(Request $request, int $categoryId, ?string $limit = null): JsonResponse
+    {
+        if ($limit !== null) $request->query->set('per_page', $limit);
+        return $this->listing($request, null, null, $categoryId);
+    }
+
+    /** GET /api/v1/news/{newsId} */
+    public function show(int $newsId): JsonResponse
+    {
+        $news = DB::connection('tenant')->table('view_news_common_info')
+            ->where('news_id', $newsId)
+            ->whereIn('news_status', self::PUBLIC_STATUSES)
+            ->first([...self::LIST_FIELDS, 'news_details', 'video_caption', 'audio_link', 'audio_caption', 'news_area', 'news_zone']);
+
+        if (!$news) return $this->notFound('Published news was not found.');
+
+        $news->published_at = trim((string) $news->news_pub_date . ' ' . (string) $news->news_pub_time);
+        $news->news_status_label = config('news.status')[(int) $news->news_status] ?? 'Unknown';
+        $news->cover_img_url = $this->assetUrl($news->cover_img);
+
+        return $this->json(['data' => $news]);
+    }
+
+    /** GET /api/v1/news/{newsId}/media and legacy get-news-photos-info */
+    public function media(int $newsId): JsonResponse
+    {
+        $db = DB::connection('tenant');
+        $isPublic = $db->table('view_news_common_info')->where('news_id', $newsId)
+            ->whereIn('news_status', self::PUBLIC_STATUSES)->exists();
+        if (!$isPublic) return $this->notFound('Published news was not found.');
+
+        $media = $db->table('news_image_info')->where('news_id', $newsId)->orderBy('section_no')
+            ->get(['section_no', 'media_type', 'img_path', 'video_link', 'caption', 'is_cover'])
+            ->map(fn ($item) => [
+                'section_no' => (int) $item->section_no,
+                'media_type' => (int) $item->media_type,
+                'media_type_label' => (int) $item->media_type === 1 ? 'image' : 'video',
+                'image_url' => $this->assetUrl($item->img_path),
+                'video_link' => $item->video_link !== '' ? $item->video_link : null,
+                'caption' => $item->caption,
+                'is_cover' => (bool) $item->is_cover,
+            ])->values();
+
+        return $this->json(['data' => $media, 'meta' => ['news_id' => $newsId, 'total' => $media->count()]]);
+    }
+
+    private function listing(Request $request, ?int $status = null, ?int $typeId = null, ?int $categoryId = null): JsonResponse
+    {
+        $perPage = $request->query('per_page', $request->query('limit', config('portal_api.default_per_page', 50)));
+        $page = $request->query('page', 1);
+        if (!is_numeric($perPage) || (int) $perPage < 1 || !is_numeric($page) || (int) $page < 1) {
+            return $this->error('invalid_pagination', 'per_page/limit and page must be positive integers.', 422);
+        }
+        $perPage = min((int) $perPage, (int) config('portal_api.max_per_page', 200));
+        $page = (int) $page;
+
+        if ($status === null && $request->query('status') !== null) {
+            $status = $this->statusId((string) $request->query('status'));
+            if ($status === null) return $this->error('invalid_status', 'Use a configured public status ID or name.', 422);
+            if (!in_array($status, self::PUBLIC_STATUSES, true)) {
+                return $this->error('status_not_public', 'Inactive and draft news are not available through the public API.', 422);
+            }
+        }
+        if ($typeId === null && $request->query('type') !== null) {
+            $typeId = $this->typeId((string) $request->query('type'));
+            if ($typeId === null) return $this->error('invalid_type', 'Use a news type ID or slug such as normal, photo, or video.', 422);
+        }
+        if ($categoryId === null && $request->query('category_id') !== null) {
+            $rawCategory = $request->query('category_id');
+            if (!is_numeric($rawCategory) || (int) $rawCategory < 1) return $this->error('invalid_category', 'category_id must be a positive integer.', 422);
+            $categoryId = (int) $rawCategory;
+        }
+
+        $query = DB::connection('tenant')->table('view_news_common_info')
+            ->whereIn('news_status', self::PUBLIC_STATUSES);
+        if ($status !== null) $query->where('news_status', $status);
+        if ($typeId !== null) $query->where('news_type', $typeId);
+        if ($categoryId !== null) {
+            $category = DB::connection('tenant')->table('categories')->where('id', $categoryId)->first(['id', 'level']);
+            if (!$category) return $this->notFound('Category was not found.');
+            $categoryIds = [$categoryId];
+            $children = DB::connection('tenant')->table('categories')->where('parent_id', $categoryId)->pluck('id')->all();
+            $categoryIds = array_merge($categoryIds, $children);
+            if ($children) $categoryIds = array_merge($categoryIds, DB::connection('tenant')->table('categories')->whereIn('parent_id', $children)->pluck('id')->all());
+            $query->where(function ($where) use ($categoryIds) {
+                $where->whereIn('cat_id', $categoryIds)->orWhereIn('cat_child_1', $categoryIds)->orWhereIn('cat_child_2', $categoryIds);
+            });
+        }
+
+        $total = (clone $query)->count();
+        $rows = $query->select(self::LIST_FIELDS)
+            ->orderByDesc('news_pub_date')->orderByDesc('news_pub_time')->orderByDesc('news_id')
+            ->offset(($page - 1) * $perPage)->limit($perPage)->get()
+            ->map(function ($news) {
+                $news->published_at = trim((string) $news->news_pub_date . ' ' . (string) $news->news_pub_time);
+                $news->news_status_label = config('news.status')[(int) $news->news_status] ?? 'Unknown';
+                $news->cover_img_url = $this->assetUrl($news->cover_img);
+                return $news;
+            });
+
+        return $this->json([
+            'data' => $rows,
+            'meta' => ['page' => $page, 'per_page' => $perPage, 'total' => $total, 'last_page' => max(1, (int) ceil($total / $perPage))],
+        ]);
+    }
+
+    private function statusId(string $status): ?int
+    {
+        if (ctype_digit($status)) {
+            $id = (int) $status;
+            return array_key_exists($id, config('news.status')) ? $id : null;
+        }
+
+        $slug = strtolower(trim(str_replace('_', '-', $status)));
+        foreach (config('news.status') as $id => $label) {
+            $labelSlug = strtolower(str_replace(' ', '-', $label));
+            if ($slug === $labelSlug || $slug === preg_replace('/-news$/', '', $labelSlug)) return (int) $id;
+        }
+        return null;
+    }
+
+    private function typeId(string $type): ?int
+    {
+        $query = DB::connection('tenant')->table('news_type_info')->where('type_status', 1);
+        if (ctype_digit($type)) return $query->where('news_type_id', (int) $type)->value('news_type_id') !== null ? (int) $type : null;
+        $row = $query->where(function ($where) use ($type) {
+            $where->whereRaw('LOWER(slug_name) = ?', [strtolower($type)])
+                ->orWhereRaw('LOWER(type_name) = ?', [strtolower($type)]);
+        })->first(['news_type_id']);
+        return $row ? (int) $row->news_type_id : null;
+    }
+
+    private function assetUrl(?string $path): ?string
+    {
+        return $path ? url('/' . ltrim($path, '/\\')) : null;
+    }
+
+    private function json(array $payload, int $status = 200): JsonResponse
+    {
+        return response()->json($payload, $status, [], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+    }
+
+    private function error(string $code, string $message, int $status): JsonResponse
+    {
+        return $this->json(['error' => $code, 'message' => $message], $status);
+    }
+
+    private function notFound(string $message): JsonResponse
+    {
+        return $this->error('not_found', $message, 404);
+    }
+}

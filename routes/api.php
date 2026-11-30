@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\TenantDataController;
+use App\Http\Controllers\Api\NewsApiController;
 use Illuminate\Support\Facades\Route;
 
 // Token in the URL path:  GET /api/get_categories/{token}
@@ -13,12 +14,28 @@ Route::middleware('portal.api')->group(function () {
     Route::get('get_table/{table}/{token}', [TenantDataController::class, 'rows'])
         ->where(['table' => '[A-Za-z0-9_]+', 'token' => '[A-Za-z0-9_\\-]+']);
     Route::get('get_all_data/{token}', [TenantDataController::class, 'everything'])->where('token', '[A-Za-z0-9_\\-]+');
+
+    // News API aliases used by existing homepage integrations. Send the token in
+    // Authorization: Bearer <token> (or X-API-Token); it is tenant-scoped by middleware.
+    Route::get('get-news-by-status/{status}/{limit?}', [NewsApiController::class, 'byStatus'])
+        ->where(['status' => '[A-Za-z0-9_-]+', 'limit' => '[0-9]+']);
+    Route::get('get-news-by-type/{type}/{limit?}', [NewsApiController::class, 'byType'])
+        ->where(['type' => '[A-Za-z0-9_-]+', 'limit' => '[0-9]+']);
+    Route::get('get-news-by-category/{categoryId}/{limit?}', [NewsApiController::class, 'byCategory'])
+        ->where(['categoryId' => '[0-9]+', 'limit' => '[0-9]+']);
+    Route::get('get-news-photos-info/{newsId}', [NewsApiController::class, 'media'])->whereNumber('newsId');
 });
 
 // Public, read-only, token-protected API. Served under /api (see bootstrap/app.php).
 Route::prefix('v1')->middleware('portal.api')->group(function () {
     Route::get('/', [TenantDataController::class, 'index']);
     Route::get('/site-settings', [TenantDataController::class, 'siteSettings']);
+    Route::get('/news', [NewsApiController::class, 'index']);
+    Route::get('/news/status/{status}', [NewsApiController::class, 'byStatus'])->where('status', '[A-Za-z0-9_-]+');
+    Route::get('/news/type/{type}', [NewsApiController::class, 'byType'])->where('type', '[A-Za-z0-9_-]+');
+    Route::get('/news/category/{categoryId}', [NewsApiController::class, 'byCategory'])->whereNumber('categoryId');
+    Route::get('/news/{newsId}/media', [NewsApiController::class, 'media'])->whereNumber('newsId');
+    Route::get('/news/{newsId}', [NewsApiController::class, 'show'])->whereNumber('newsId');
     Route::get('/tables', [TenantDataController::class, 'tableList']);
     Route::get('/tables/{table}', [TenantDataController::class, 'rows'])->where('table', '[A-Za-z0-9_]+');
     Route::get('/tables/{table}/{id}', [TenantDataController::class, 'find'])->where('table', '[A-Za-z0-9_]+');

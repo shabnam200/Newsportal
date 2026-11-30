@@ -50,7 +50,17 @@ class NewsEntryController extends Controller
     public function store(Request $request): JsonResponse
     {
         $db = DB::connection('tenant');
-        $portalId = (int) $request->attributes->get('portal')->id;
+        $portal = $request->attributes->get('portal');
+        $portalId = (int) $portal->id;
+        // Portal login identifies the owner; resolve that account in this tenant DB.
+        // Never use a central users-table id for a tenant-owned news record.
+        $publisherId = (int) ($db->table('users')
+            ->where('user_mobile', $portal->editor_mobile)
+            ->where('user_type', 1)
+            ->value('id') ?? 0);
+        if ($publisherId < 1) {
+            return response()->json(['message' => 'The portal publisher account is not ready. Please contact support.'], 503);
+        }
         $validator = Validator::make($request->all(), [
             'cat_id' => ['required', 'integer'], 'cat_child_1' => ['nullable', 'integer'], 'cat_child_2' => ['nullable', 'integer'],
             'news_status' => ['required', 'integer'], 'news_type' => ['required', 'integer'],
@@ -98,7 +108,7 @@ class NewsEntryController extends Controller
         $now = now($zone);
         $written = [];
         try {
-            $id = $db->transaction(function () use ($db, $request, $data, $portalId, $now, $reporterSvc, $resolved, &$written) {
+            $id = $db->transaction(function () use ($db, $request, $data, $portalId, $publisherId, $now, $reporterSvc, $resolved, &$written) {
                 $coverIndex = null;
                 foreach ($data['sections'] as $i => $s) if (($s['media_type'] == 1) && !empty($s['is_cover'])) $coverIndex = $i;
                 $reporters = $reporterSvc->persist($resolved['selected'], $resolved['new']);
@@ -110,7 +120,7 @@ class NewsEntryController extends Controller
                     'cat_id' => $data['cat_id'], 'cat_child_1' => $data['cat_child_1'] ?? 0, 'cat_child_2' => $data['cat_child_2'] ?? 0,
                     'page_id' => null, 'news_status' => $data['news_status'], 'news_type' => $data['news_type'], 'spc_type' => 0,
                     'catStatus' => 1, 'latestStatus' => 1, 'news_pub_date' => $now->toDateString(), 'news_pub_time' => $now->format('H:i:s'),
-                    'news_mod_date' => $now->toDateString(), 'news_mod_time' => $now->format('H:i:s'), 'news_publisher' => 0, 'news_approver' => 0,
+                    'news_mod_date' => $now->toDateString(), 'news_mod_time' => $now->format('H:i:s'), 'news_publisher' => $publisherId, 'news_approver' => 0,
                 ]);
                 $slug = Str::lower(trim($data['news_headline']));
                 $slug = preg_replace('/\s+/u', '-', $slug);

@@ -24,6 +24,12 @@ class TenantDataController extends Controller
             'tables_available' => count($this->tables()),
             'endpoints' => [
                 'GET /api/v1/site-settings' => 'public header and footer settings for this portal',
+                'GET /api/v1/news' => 'published news; optional status, type, category_id, page, per_page',
+                'GET /api/v1/news/status/{status}' => 'published news by status ID or slug (lead, top, breaking, general, selective)',
+                'GET /api/v1/news/type/{type}' => 'published news by type ID or slug (normal, photo, video)',
+                'GET /api/v1/news/category/{categoryId}' => 'published news in a category and its descendants',
+                'GET /api/v1/news/{newsId}' => 'one published news article with body',
+                'GET /api/v1/news/{newsId}/media' => 'structured photo/video sections for one article',
                 'GET /api/v1/tables' => 'all tables you can read',
                 'GET /api/v1/tables/{table}' => 'rows of one table (page, per_page, order_by, direction, fields, filter[column]=value)',
                 'GET /api/v1/tables/{table}/{id}' => 'one row by primary key',

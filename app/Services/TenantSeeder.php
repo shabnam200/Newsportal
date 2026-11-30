@@ -16,6 +16,7 @@ class TenantSeeder
     {
         $this->seedAppConfig($connection, $portal);
         $this->seedEditor($connection, $portal);
+        $this->backfillNewsPublishers($connection, $portal);
     }
 
     private function seedAppConfig($connection, Portal $portal): void
@@ -41,5 +42,20 @@ class TenantSeeder
     private function seedEditor($connection, Portal $portal): void
     {
         app(PortalUserService::class)->ensureOwner($connection, $portal);
+    }
+
+    /** Link legacy unassigned news to this tenant's owner after the owner row is ensured. */
+    private function backfillNewsPublishers($connection, Portal $portal): void
+    {
+        $ownerId = $connection->table('users')
+            ->where('user_mobile', $portal->editor_mobile)
+            ->where('user_type', PortalUserService::TYPE_OWNER)
+            ->value('id');
+
+        if ($ownerId) {
+            $connection->table('news_common_info')
+                ->where('news_publisher', 0)
+                ->update(['news_publisher' => (int) $ownerId]);
+        }
     }
 }

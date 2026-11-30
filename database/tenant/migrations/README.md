@@ -25,3 +25,10 @@ updated to match) and then drops the two old tables. Run `php artisan tenants:mi
 `2026_11_30_000001_create_reporters_table_and_link_author_ids.sql` adds the `reporters` table (`id`, `name`).
 News stores the reporter **id** with the name: `news_writer_info.author_ids` = reporter id, `news_writer_info.author_name` = name,
 `news_common_info.author_id` = id of the first reporter. Old news is backfilled by name. Run `php artisan tenants:migrate`.
+
+`2026_11_30_000002_backfill_news_publisher_ids.sql` assigns legacy rows with `news_publisher = 0` to the owner
+user in that same tenant database. The tenant seeder also performs this backfill after ensuring the owner exists,
+so it covers databases where the owner row was created during the same migration run. `news_approver` remains `0` until a real approval action records an approver.
+The refreshed `view_news_common_info` keeps one row per news item and adds article detail, cover/media paths,
+type/category labels, reporter names, and publisher/approver names. Run `php artisan tenants:migrate` to apply
+the backfill and recreate the view in every existing tenant; new tenant provisioning uses the same view definition.
