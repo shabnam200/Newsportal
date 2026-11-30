@@ -37,10 +37,8 @@ class ImageController extends Controller
             abort(404);
         }
 
-        $fullPath = public_path($path);
-        $realPath = realpath($fullPath);
-        $publicPath = realpath(public_path());
-        if (!$realPath || !$publicPath || !str_starts_with($realPath, $publicPath . DIRECTORY_SEPARATOR) || !is_file($realPath)) {
+        $realPath = $this->resolveImagePath($path);
+        if (!$realPath) {
             abort(404);
         }
 
@@ -124,6 +122,26 @@ class ImageController extends Controller
         }
 
         return response()->file($cacheFile, $responseHeaders);
+    }
+
+    /** Resolve an image from Laravel public or a configured shared frontend asset root. */
+    private function resolveImagePath(string $path): ?string
+    {
+        $roots = [public_path(), ...config('images.additional_roots', [])];
+        foreach ($roots as $root) {
+            $publicRoot = realpath($root);
+            if (!$publicRoot) {
+                continue;
+            }
+
+            $candidate = realpath($publicRoot . DIRECTORY_SEPARATOR . str_replace(['/', '\\'], DIRECTORY_SEPARATOR, $path));
+            $prefix = rtrim($publicRoot, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR;
+            if ($candidate && is_file($candidate) && str_starts_with(strtolower($candidate), strtolower($prefix))) {
+                return $candidate;
+            }
+        }
+
+        return null;
     }
 
     /** Work out source crop rectangle and destination size. */

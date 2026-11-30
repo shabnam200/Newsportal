@@ -42,6 +42,8 @@ class NewsManagementController extends Controller
             ->paginate(20)->withQueryString();
 
         $news->through(function ($item) {
+            $frontendUrl = rtrim((string) config('news.frontend_url'), '/');
+            $item->frontend_url = $frontendUrl . '/news?' . http_build_query(['id' => $item->news_id]);
             $item->edit_url = route('news.edit', $item->news_id);
             $item->delete_url = route('news.destroy', $item->news_id);
             $item->cover_url = $item->cover_path ? url('/' . ltrim($item->cover_path, '/\\')) : null;

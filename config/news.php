@@ -1,6 +1,7 @@
 <?php
 
 return [
+    'frontend_url' => env('NEWS_FRONTEND_URL', 'http://localhost:3000'),
     'status' => [
         0 => 'Inactive news',
         1 => 'Lead news',

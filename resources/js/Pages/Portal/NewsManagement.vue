@@ -105,7 +105,7 @@ const hasFilters = () => Boolean(props.filters.q) || (props.filters.status !== '
                   <img v-if="item.cover_url" class="news-cover-thumb" :src="item.cover_url" alt="" loading="lazy">
                   <div v-else class="news-cover-thumb news-cover-empty"><Icon name="file" :size="18" /></div>
                   <div class="news-title-wrap">
-                    <Link class="fw-bold fs-8 news-title-link" :href="item.edit_url">{{ item.news_headline }}</Link>
+                    <a class="fw-bold fs-8 news-title-link" :href="item.frontend_url">{{ item.news_headline }}</a>
                     <div v-if="item.news_sub_headline || item.news_details_brief" class="text-body-tertiary text-truncate">{{ item.news_sub_headline || item.news_details_brief }}</div>
                     <div class="news-meta text-body-tertiary fs-10">
                       <span>#{{ item.news_id }}</span>
@@ -124,6 +124,7 @@ const hasFilters = () => Boolean(props.filters.q) || (props.filters.status !== '
               <td class="d-none d-sm-table-cell"><span class="badge badge-phoenix fs-10" :class="`badge-phoenix-${statusTone(item.news_status)}`">{{ item.status_label }}</span></td>
               <td class="text-end pe-3">
                 <div class="news-actions">
+                  <a class="btn btn-phoenix-secondary" :href="item.frontend_url" title="Open frontend" aria-label="Open news on website"><Icon name="eye" :size="14" /></a>
                   <Link class="btn btn-phoenix-primary" :href="item.edit_url" title="Edit" aria-label="Edit news"><Icon name="edit" :size="14" /></Link>
                   <button class="btn btn-phoenix-danger" type="button" title="Delete" aria-label="Delete news" @click="removeNews(item)"><Icon name="trash" :size="14" /></button>
                 </div>
