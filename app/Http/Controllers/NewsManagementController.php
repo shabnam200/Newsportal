@@ -76,6 +76,7 @@ class NewsManagementController extends Controller
         $texts = $this->sectionTexts((string) ($info->news_details ?? ''));
         $sections = $mediaRows->map(function ($media) use ($texts) {
             return [
+                'media_id' => (int) $media->id,
                 'section_no' => (int) $media->section_no,
                 'media_type' => (int) $media->media_type,
                 'caption' => $media->caption,
@@ -142,7 +143,6 @@ class NewsManagementController extends Controller
         abort_unless($common, 404);
 
         $mediaRows = $db->table('news_image_info')->where('news_id', $id)->orderBy('section_no')->get();
-        $sectionCount = max(1, $mediaRows->count());
         $validator = Validator::make($request->all(), [
             'cat_id' => ['required', 'integer'], 'cat_child_1' => ['nullable', 'integer'], 'cat_child_2' => ['nullable', 'integer'],
             'news_status' => ['required', 'integer'], 'news_type' => ['required', 'integer'],
@@ -151,11 +151,34 @@ class NewsManagementController extends Controller
             'reporter_ids' => ['nullable', 'array', 'max:20'], 'reporter_ids.*' => ['integer'], 'reporter_name' => ['nullable', 'string', 'max:1000'], 'tags' => ['nullable', 'string', 'max:5000'],
             'news_source' => ['nullable', 'string', 'max:150'], 'news_source_link' => ['nullable', 'url:http,https', 'max:500'],
             'seo_title' => ['nullable', 'string', 'max:250'], 'seo_keyword' => ['nullable', 'string', 'max:350'], 'seo_description' => ['nullable', 'string', 'max:400'],
-            'sections' => ['required', 'array', 'size:' . $sectionCount], 'sections.*.text' => ['nullable', 'string'],
+            'sections' => ['required', 'array', 'min:1', 'max:30'], 'sections.*.media_id' => ['nullable', 'integer'],
+            'sections.*.media_type' => ['required', 'integer', 'in:0,1,2'], 'sections.*.is_cover' => ['nullable', 'boolean'],
+            'sections.*.video_link' => ['nullable', 'url:http,https', 'max:255'], 'sections.*.text' => ['nullable', 'string'],
             'sections.*.caption' => ['nullable', 'string', 'max:300'],
             'sections.*.image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp,gif', 'max:10240'],
         ]);
         $data = $validator->validate();
+
+        $existingMedia = $mediaRows->keyBy('id');
+        $retainedIds = [];
+        $coverCount = 0;
+        foreach ($data['sections'] as $index => $section) {
+            $mediaId = (int) ($section['media_id'] ?? 0);
+            if ($mediaId > 0) {
+                if (!$existingMedia->has($mediaId)) $validator->errors()->add("sections.{$index}.media_id", 'This media section does not belong to this news item.');
+                else $retainedIds[] = $mediaId;
+            }
+            $kind = (int) $section['media_type'];
+            $old = $mediaId > 0 ? $existingMedia->get($mediaId) : null;
+            $file = $request->file("sections.{$index}.image");
+            if ($kind === 1 && !$file && (!$old || (int) $old->media_type !== 1 || !$old->img_path)) $validator->errors()->add("sections.{$index}.image", 'Choose an image for this section.');
+            if ($kind === 2 && empty($section['video_link'])) $validator->errors()->add("sections.{$index}.video_link", 'Enter a video link.');
+            if ($kind === 1 && !empty($section['is_cover'])) $coverCount++;
+        }
+        $imageCount = count(array_filter($data['sections'], fn ($section) => (int) $section['media_type'] === 1));
+        if (($imageCount > 0 && $coverCount !== 1) || ($imageCount === 0 && $coverCount > 0)) $validator->errors()->add('sections', 'Choose exactly one cover image when the story has images.');
+        if (count($retainedIds) !== count(array_unique($retainedIds))) $validator->errors()->add('sections', 'A media section was submitted more than once.');
+        if ($validator->errors()->isNotEmpty()) throw new ValidationException($validator);
 
         $category = $db->table('categories')->where('id', $data['cat_id'])->where('level', 1)->first();
         if (!$category) $validator->errors()->add('cat_id', 'Choose a valid category.');
@@ -178,58 +201,62 @@ class NewsManagementController extends Controller
         $zone = $db->table('app_config')->value('time_zone') ?: 'Asia/Dhaka';
         $now = now($zone);
         $portalId = (int) $request->attributes->get('portal')->id;
-        $replacementPaths = [];
+        $preparedSections = [];
         $newFiles = [];
         $oldFiles = [];
-        foreach ($mediaRows as $index => $media) {
+        foreach ($data['sections'] as $index => $section) {
+            $mediaId = (int) ($section['media_id'] ?? 0);
+            $media = $mediaId > 0 ? $existingMedia->get($mediaId) : null;
+            $kind = (int) $section['media_type'];
             $file = $request->file("sections.{$index}.image");
-            if (!$file || (int) $media->media_type !== 1) continue;
-
-            $directory = public_path('images/news/' . $portalId . '/' . $now->format('Y/m'));
-            File::ensureDirectoryExists($directory);
-            $filename = $id . '_' . (int) $media->section_no . '_' . Str::random(12) . '.' . strtolower($file->guessExtension());
-            $file->move($directory, $filename);
-            $path = 'images/news/' . $portalId . '/' . $now->format('Y/m') . '/' . $filename;
-            $replacementPaths[$index] = $path;
-            $newFiles[] = public_path($path);
-            if ($media->img_path) $oldFiles[] = $media->img_path;
+            $path = $kind === 1 ? (string) ($media->img_path ?? '') : '';
+            if ($kind === 1 && $file) {
+                $directory = public_path('images/news/' . $portalId . '/' . $now->format('Y/m'));
+                File::ensureDirectoryExists($directory);
+                $filename = $id . '_' . ($index + 1) . '_' . Str::random(12) . '.' . strtolower($file->guessExtension());
+                $file->move($directory, $filename);
+                $path = 'images/news/' . $portalId . '/' . $now->format('Y/m') . '/' . $filename;
+                $newFiles[] = public_path($path);
+                if ($media && $media->img_path) $oldFiles[] = $media->img_path;
+            }
+            if ($media && (int) $media->media_type === 1 && $kind !== 1 && $media->img_path) $oldFiles[] = $media->img_path;
+            $preparedSections[] = [
+                'media_id' => $mediaId ?: null, 'media_type' => $kind, 'section_no' => $index + 1,
+                'img_path' => $path, 'video_link' => $kind === 2 ? trim((string) ($section['video_link'] ?? '')) : '',
+                'caption' => trim((string) ($section['caption'] ?? '')), 'is_cover' => $kind === 1 && !empty($section['is_cover']),
+                'text' => $this->sanitizeHtml((string) ($section['text'] ?? '')),
+            ];
         }
+        foreach ($mediaRows as $media) if (!in_array((int) $media->id, $retainedIds, true) && $media->img_path) $oldFiles[] = $media->img_path;
         $info = $db->table('news_info')->where('news_id', $id)->first();
         $details = '';
         $coverCaption = $info->img_caption ?? '';
-        foreach ($mediaRows as $index => $media) {
-            $section = $data['sections'][$index];
-            $number = (int) $media->section_no;
-            $caption = trim((string) ($section['caption'] ?? ''));
-            $text = $this->sanitizeHtml((string) ($section['text'] ?? ''));
-            $details .= '<div class="news-section" data-section="' . $number . '">' . $text;
+        foreach ($preparedSections as $section) {
+            $number = $section['section_no'];
+            $caption = $section['caption'];
+            $details .= '<div class="news-section" data-section="' . $number . '">' . $section['text'];
 
-            if ((int) $media->media_type === 1) {
-                $path = (string) ($replacementPaths[$index] ?? $media->img_path);
-                $imageUrl = url('/' . ltrim($path, '/\\'));
+            if ($section['media_type'] === 1) {
+                $imageUrl = url('/' . ltrim($section['img_path'], '/\\'));
                 $details .= '<figure class="news-media"><img src="' . e($imageUrl) . '" alt="' . e($caption) . '">';
                 if ($caption !== '') $details .= '<figcaption>' . e($caption) . '</figcaption>';
                 $details .= '</figure>';
-                if ((bool) $media->is_cover) $coverCaption = $caption;
-            } elseif ((int) $media->media_type === 2) {
-                $details .= $this->videoHtml((string) $media->video_link);
+                if ($section['is_cover']) $coverCaption = $caption;
+            } elseif ($section['media_type'] === 2) {
+                $details .= $this->videoHtml($section['video_link']);
                 if ($caption !== '') $details .= '<p class="news-video-caption">' . e($caption) . '</p>';
             }
             $details .= '</div>';
         }
 
-        if ($mediaRows->isEmpty()) {
-            $details = '<div class="news-section" data-section="1">' . $this->sanitizeHtml((string) ($data['sections'][0]['text'] ?? '')) . '</div>';
-        }
-
         try {
-        $db->transaction(function () use ($db, $id, $data, $reporterSvc, $resolved, $tags, $now, $details, $coverCaption, $mediaRows, $replacementPaths) {
+        $db->transaction(function () use ($db, $id, $data, $reporterSvc, $resolved, $tags, $now, $details, $coverCaption, $preparedSections) {
             $reporters = $reporterSvc->persist($resolved['selected'], $resolved['new']);
             $reporterText = implode(', ', array_column($reporters, 'name'));
-            $coverReplacement = null;
-            foreach ($mediaRows as $index => $media) {
-                if ((bool) $media->is_cover && isset($replacementPaths[$index])) {
-                    $coverReplacement = '.' . pathinfo($replacementPaths[$index], PATHINFO_EXTENSION);
+            $coverReplacement = '';
+            foreach ($preparedSections as $section) {
+                if ($section['is_cover']) {
+                    $coverReplacement = $section['img_path'] !== '' ? '.' . pathinfo($section['img_path'], PATHINFO_EXTENSION) : '';
                     break;
                 }
             }
@@ -241,7 +268,7 @@ class NewsManagementController extends Controller
                 'news_status' => $data['news_status'], 'news_type' => $data['news_type'],
                 'news_mod_date' => $now->toDateString(), 'news_mod_time' => $now->format('H:i:s'),
             ];
-            if ($coverReplacement !== null) $commonUpdate['img_ext'] = $coverReplacement;
+            $commonUpdate['img_ext'] = $coverReplacement;
             $db->table('news_common_info')->where('news_id', $id)->update($commonUpdate);
 
             $infoUpdate = [
@@ -250,12 +277,13 @@ class NewsManagementController extends Controller
                 'img_caption' => mb_substr($coverCaption, 0, 150), 'news_source' => $data['news_source'] ?? '',
                 'news_source_link' => $data['news_source_link'] ?? '',
             ];
-            foreach ($mediaRows as $index => $media) {
-                $mediaUpdate = [
-                    'caption' => trim((string) ($data['sections'][$index]['caption'] ?? '')),
-                ];
-                if (isset($replacementPaths[$index])) $mediaUpdate['img_path'] = $replacementPaths[$index];
-                $db->table('news_image_info')->where('id', $media->id)->update($mediaUpdate);
+            $db->table('news_image_info')->where('news_id', $id)->delete();
+            foreach ($preparedSections as $section) {
+                $db->table('news_image_info')->insert([
+                    'news_id' => $id, 'section_no' => $section['section_no'], 'media_type' => $section['media_type'],
+                    'img_path' => $section['img_path'], 'video_link' => $section['video_link'],
+                    'caption' => $section['caption'], 'is_cover' => $section['is_cover'] ? 1 : 0,
+                ]);
             }
             if ($db->table('news_info')->where('news_id', $id)->exists()) {
                 $db->table('news_info')->where('news_id', $id)->update($infoUpdate);
