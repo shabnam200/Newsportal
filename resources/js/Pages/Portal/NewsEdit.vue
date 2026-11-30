@@ -14,7 +14,7 @@ const page = usePage()
 const form = useForm({
   ...props.article,
   tags: '',
-  sections: props.sections.map((section, index) => ({ ...section, image: null, media_id: section.media_id ?? null, local_key: section.media_id ? `media-${section.media_id}` : `legacy-${index}`, media_type: Number(section.media_type), section_no: section.section_no ?? index + 1 })),
+  sections: props.sections.map((section, index) => ({ ...section, image: null, preview_url: null, media_id: section.media_id ?? null, local_key: section.media_id ? `media-${section.media_id}` : `legacy-${index}`, media_type: Number(section.media_type), section_no: section.section_no ?? index + 1 })),
 })
 const tagItems = ref((props.article.tags || '').split(',').map((tag) => tag.trim()).filter(Boolean))
 const tagDraft = ref('')
@@ -77,6 +77,9 @@ async function initEditors() {
 }
 
 onBeforeUnmount(() => {
+  form.sections.forEach((section) => {
+    if (section.preview_url?.startsWith('blob:')) URL.revokeObjectURL(section.preview_url)
+  })
   if (!window.jQuery?.fn?.summernote) return
   summernoteFields.forEach((field) => {
     if (window.jQuery(field).next('.note-editor').length) window.jQuery(field).summernote('destroy')
@@ -120,11 +123,18 @@ function removeTag(index) {
 
 function addSection() {
   if (form.sections.length >= 30) return
-  form.sections.push({ media_id: null, local_key: `new-${Date.now()}-${Math.random()}`, section_no: form.sections.length + 1, media_type: 1, caption: '', is_cover: !form.sections.some((section) => Number(section.media_type) === 1 && section.is_cover), media_url: null, video_link: '', text: '', image: null })
+  form.sections.push({ media_id: null, local_key: `new-${Date.now()}-${Math.random()}`, section_no: form.sections.length + 1, media_type: 1, caption: '', is_cover: !form.sections.some((section) => Number(section.media_type) === 1 && section.is_cover), media_url: null, preview_url: null, video_link: '', text: '', image: null })
   initEditors()
 }
 
+function selectImage(section, event) {
+  if (section.preview_url?.startsWith('blob:')) URL.revokeObjectURL(section.preview_url)
+  section.image = event.target.files?.[0] || null
+  section.preview_url = section.image ? URL.createObjectURL(section.image) : null
+}
+
 function removeSection(index) {
+  if (form.sections[index]?.preview_url?.startsWith('blob:')) URL.revokeObjectURL(form.sections[index].preview_url)
   const field = document.querySelector(`.news-edit-summernote[data-section-index="${index}"]`)
   if (field && window.jQuery?.fn?.summernote && window.jQuery(field).next('.note-editor').length) window.jQuery(field).summernote('destroy')
   form.sections.splice(index, 1)
@@ -192,8 +202,8 @@ function submit() {
           <template v-if="Number(section.media_type) !== 2">
             <div class="col-md-6">
               <label class="form-label">Image <span class="text-danger">*</span></label>
-              <img v-if="section.media_url" class="news-edit-media-preview d-block mb-2" :src="section.media_url" alt="Current news image">
-              <input class="form-control" type="file" accept=".jpg,.jpeg,.png,.webp,.gif" @change="section.image = $event.target.files?.[0] || null">
+              <input class="form-control" type="file" accept=".jpg,.jpeg,.png,.webp,.gif" @change="selectImage(section, $event)">
+              <img v-if="section.preview_url || section.media_url" class="news-edit-media-preview d-block mt-2" :src="section.preview_url || section.media_url" alt="Selected news image preview">
               <div class="form-text">{{ section.image ? `Selected: ${section.image.name}` : section.media_url ? 'Choose a new image to replace the current one. Leave empty to keep it.' : 'Choose an image for this section.' }}</div>
               <div v-if="form.errors[`sections.${index}.image`]" class="invalid-feedback d-block">{{ form.errors[`sections.${index}.image`] }}</div>
               <div class="form-check mt-2"><input :id="`cover-${index}`" v-model="section.is_cover" class="form-check-input" type="radio" :value="true" name="news-cover" @change="form.sections.forEach((item) => { if (item !== section) item.is_cover = false })"><label class="form-check-label" :for="`cover-${index}`">Cover image</label></div>
@@ -238,7 +248,7 @@ function submit() {
 .news-section-card { border: 1px solid var(--phoenix-border-color); border-radius: .5rem; padding: 1rem; margin-bottom: 1rem; }
 .news-section-card:last-child { margin-bottom: 0; }
 @media (max-width: 575.98px) { .news-section-card { padding: .75rem; } }
-.news-edit-media-preview { max-width: min(100%, 24rem); max-height: 16rem; object-fit: contain; border-radius: .4rem; background: var(--phoenix-secondary-bg); }
+.news-edit-media-preview { display: block; width: 5rem; height: 4rem; object-fit: cover; border-radius: .35rem; background: var(--phoenix-secondary-bg); }
 .news-edit-page :deep(.note-editor) { border-color: var(--phoenix-border-color); background: var(--phoenix-emphasis-bg); }
 .news-edit-page :deep(.note-toolbar), .news-edit-page :deep(.note-editing-area), .news-edit-page :deep(.note-statusbar) { background: var(--phoenix-card-bg); color: var(--phoenix-body-color); border-color: var(--phoenix-border-color); }
 .news-edit-page :deep(.note-editable) { color: var(--phoenix-body-color); }
