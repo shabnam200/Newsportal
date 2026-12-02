@@ -13,7 +13,7 @@ class NewsApiController extends Controller
     private const PUBLIC_STATUSES = [1, 2, 3, 5, 6];
 
     private const LIST_FIELDS = [
-        'news_id', 'news_headline', 'headline_tag', 'news_details_brief', 'news_sub_headline', 'news_slug',
+        'news_id', 'news_headline', 'headline_tag', 'news_details_brief', 'news_slug',
         'news_reporter', 'reporter_names', 'img_ext', 'cat_id', 'cat_child_1', 'cat_child_2',
         'category_name', 'category_en_name', 'sub_category_name', 'sub_category_en_name',
         'sub_sub_category_name', 'sub_sub_category_en_name', 'news_status', 'news_type', 'type_name',
@@ -62,18 +62,46 @@ class NewsApiController extends Controller
     /** GET /api/v1/news/{newsId} */
     public function show(int $newsId): JsonResponse
     {
-        $news = DB::connection('tenant')->table('view_news_common_info')
+        $db = DB::connection('tenant');
+        $news = $db->table('view_news_common_info')
             ->where('news_id', $newsId)
             ->whereIn('news_status', self::PUBLIC_STATUSES)
-            ->first([...self::LIST_FIELDS, 'news_details', 'video_caption', 'audio_link', 'audio_caption', 'news_area', 'news_zone']);
+            ->first([
+                'news_id', 'news_headline', 'news_details_brief', 'news_reporter', 'news_status',
+                'cat_id', 'cat_child_1', 'cat_child_2', 'news_pub_date', 'news_pub_time', 'news_type',
+            ]);
 
         if (!$news) return $this->notFound('Published news was not found.');
 
-        $news->published_at = trim((string) $news->news_pub_date . ' ' . (string) $news->news_pub_time);
-        $news->news_status_label = config('news.status')[(int) $news->news_status] ?? 'Unknown';
-        $news->cover_img_url = $this->assetUrl($news->cover_img);
+        $info = $db->table('news_info')->where('news_id', $newsId)
+            ->first(['news_slug', 'news_sub_headline', 'news_details', 'img_caption']);
+        $cover = $db->table('news_image_info')->where('news_id', $newsId)->orderByDesc('is_cover')->orderBy('section_no')
+            ->first(['img_path', 'caption']);
+        $categoryId = $news->cat_child_2 ?: ($news->cat_child_1 ?: $news->cat_id);
+        $category = $categoryId
+            ? $db->table('categories')->where('id', $categoryId)->first(['name', 'en_name', 'title'])
+            : null;
 
-        return $this->json(['data' => $news]);
+        return $this->json(['data' => [
+            'news_id' => $news->news_id,
+            'news_headline' => $news->news_headline,
+            'news_details_brief' => $news->news_details_brief,
+            'news_sub_headline' => $info->news_sub_headline ?? null,
+            'news_details' => $info->news_details ?? '',
+            'news_slug' => $info->news_slug ?? null,
+            'news_reporter' => $news->news_reporter,
+            'category_name' => $category->name ?? $category->title ?? $category->en_name ?? null,
+            'category_en_name' => $category->en_name ?? null,
+            'news_status' => $news->news_status,
+            'news_type' => $news->news_type,
+            'news_pub_date' => $news->news_pub_date,
+            'news_pub_time' => $news->news_pub_time,
+            'published_at' => trim((string) $news->news_pub_date . ' ' . (string) $news->news_pub_time),
+            'cover_img' => $cover->img_path ?? null,
+            'cover_img_url' => $this->assetUrl($cover->img_path ?? null),
+            'cover_caption' => $cover->caption ?? null,
+            'img_caption' => $info->img_caption ?? null,
+        ]]);
     }
 
     /** GET /api/v1/news/{newsId}/media and legacy get-news-photos-info */
@@ -187,7 +215,8 @@ class NewsApiController extends Controller
 
     private function assetUrl(?string $path): ?string
     {
-        return $path ? url('/' . ltrim($path, '/\\')) : null;
+        if (!$path) return null;
+        return preg_match('~^https?://~i', $path) ? $path : url('/' . ltrim($path, '/\\'));
     }
 
     private function json(array $payload, int $status = 200): JsonResponse

@@ -9,8 +9,11 @@ use Illuminate\Http\Request;
 /**
  * On-demand image resizer for every image under /public.
  *
- *   /any/path/photo.jpg?size=300               -> 300x300, centered square crop (old behaviour)
- *   /any/path/photo.jpg?size=300&fit=contain   -> longest side = 300, aspect ratio kept (use for logos)
+ *   /any/path/photo.jpg?size=500   -> width = 500, height is automatic (aspect ratio kept)
+ *                                     e.g. a 1186x573 image gives 500x242; size=1186 gives 1186x573
+ *                                     Output is always landscape: a tall image is center-cropped to 16:9 first.
+ *   /any/path/photo.jpg?size=500&ad=1 -> whole image 500x313 (16:10): photo on top, ad strip (max 200px tall) below
+ *   /any/path/photo.jpg            -> no size: longest side = min(1600, original), aspect ratio kept
  *
  * Quality rules:
  *  - Imagick + Lanczos when the extension exists, otherwise GD with bicubic + gentle sharpen.
@@ -21,6 +24,8 @@ use Illuminate\Http\Request;
 class ImageController extends Controller
 {
     private const MAX_SIZE = 5000;
+    private const MAX_RATIO_W = 16;   // tallest allowed output = 16:9 (height never above 9/16 of width)
+    private const MAX_RATIO_H = 9;
     private const DEFAULT_SIZE = 1600;
     private const WEBP_QUALITY = 62;
     private const MAX_SOURCE_BYTES = 20 * 1024 * 1024;
@@ -53,7 +58,7 @@ class ImageController extends Controller
             return ImageResizeNotice::aboveLimit(self::MAX_SIZE);
         }
         $size = $sizeValue === null ? null : (int) $sizeValue;
-        $fit = $request->query('fit') === 'contain' ? 'contain' : 'cover';
+        // size = WIDTH. Height is calculated automatically from the original aspect ratio (no crop).
 
         if (filesize($realPath) > self::MAX_SOURCE_BYTES) {
             abort(422, 'This image cannot be resized.');
@@ -81,7 +86,7 @@ class ImageController extends Controller
 
         [$sourceWidth, $sourceHeight] = $sourceInfo;
         $resizeSize = $size ?? min(self::DEFAULT_SIZE, max($sourceWidth, $sourceHeight));
-        $resizeFit = $size === null ? 'contain' : $fit;
+        $resizeFit = $size === null ? 'contain' : 'width';
         $geometry = $this->geometry($sourceWidth, $sourceHeight, $resizeSize, $resizeFit);
         $canvasWidth = $geometry[4];
         $canvasHeight = $geometry[5];
@@ -94,7 +99,7 @@ class ImageController extends Controller
         $cacheKey = $realPath . '|' . filemtime($realPath) . '|' . filesize($realPath) . '|' . $resizeSize . '|' . $resizeFit . '|v6';
         if ($adFile !== null) {
             // AD=1: keep each ad creative's cached composition separate from the normal response.
-            $cacheKey .= '|ad-v11|' . $adFile . '|' . filemtime($adFile) . '|' . filesize($adFile);
+            $cacheKey .= '|ad-v12|' . $adFile . '|' . filemtime($adFile) . '|' . filesize($adFile);
         }
         $key = sha1($cacheKey);
         $cacheFile = $cacheDir . DIRECTORY_SEPARATOR . $key . '.' . $outFormat;
@@ -104,7 +109,7 @@ class ImageController extends Controller
             try {
                 // AD=1: compose at response time; never replace the original upload.
                 $contents = $adFile !== null
-                    ? $adComposer->compose($realPath, $adFile, $geometry, $outFormat)
+                    ? $adComposer->composeFixedRatio($realPath, $adFile, $resizeSize, $outFormat)
                     : (extension_loaded('imagick')
                         ? $this->resizeWithImagick($realPath, $resizeSize, $resizeFit, $outFormat)
                         : $this->resizeWithGd($realPath, $resizeSize, $resizeFit, $outFormat));
@@ -147,12 +152,20 @@ class ImageController extends Controller
     /** Work out source crop rectangle and destination size. */
     private function geometry(int $srcW, int $srcH, int $size, string $fit): array
     {
-        if ($fit === 'contain') {
-            $scale = $size / max($srcW, $srcH);
-            return [0, 0, $srcW, $srcH, max(1, (int) round($srcW * $scale)), max(1, (int) round($srcH * $scale))];
+        if ($fit === 'width') {
+            // width is fixed to $size, height follows the original aspect ratio.
+            // A taller image is center-cropped to 16:9 first so the result is always landscape.
+            $cropH = $srcH;
+            $cropY = 0;
+            if ($srcH * self::MAX_RATIO_W > $srcW * self::MAX_RATIO_H) {
+                $cropH = max(1, (int) floor($srcW * self::MAX_RATIO_H / self::MAX_RATIO_W));
+                $cropY = (int) floor(($srcH - $cropH) / 2);
+            }
+            return [0, $cropY, $srcW, $cropH, $size, max(1, (int) round($cropH * $size / $srcW))];
         }
-        $crop = min($srcW, $srcH);
-        return [(int) floor(($srcW - $crop) / 2), (int) floor(($srcH - $crop) / 2), $crop, $crop, $size, $size];
+        // no size given: longest side = $size, aspect ratio kept
+        $scale = $size / max($srcW, $srcH);
+        return [0, 0, $srcW, $srcH, max(1, (int) round($srcW * $scale)), max(1, (int) round($srcH * $scale))];
     }
 
     private function resizeWithImagick(string $file, int $size, string $fit, string $outFormat): string

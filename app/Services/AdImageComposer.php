@@ -21,6 +21,9 @@ class AdImageComposer
     private const MAX_PIXELS = 20000000;
     private const MAX_FILE_BYTES = 20 * 1024 * 1024;
     private const MAX_MEMORY = 640 * 1024 * 1024;
+    private const TOTAL_RATIO_W = 16;   // composeFixedRatio(): whole image (photo + ad) is 16:10
+    private const TOTAL_RATIO_H = 10;
+    private const MAX_AD_HEIGHT = 200;   // composeFixedRatio(): the ad strip is never taller than this
     private const PANEL_RATIO_W = 16;
     private const PANEL_RATIO_H = 10;
     private const BLUR_SHRINK = 5;   // blur on a 1/5 size copy: faster and smoother
@@ -81,6 +84,48 @@ class AdImageComposer
             $this->paintAd($canvas, $ad, $baseW, $baseH, $panelH);
 
             // Step 5: encode.
+            return $this->encode($canvas, $format);
+        } finally {
+            unset($source, $ad, $canvas);
+        }
+    }
+
+    /**
+     * ?size=W&ad=1 : the WHOLE image is W wide and exactly 16:10 (height = W * 10 / 16).
+     *   - bottom: the ad strip, W wide, at most 200px tall (never more than half of the image)
+     *   - top:    the original photo, center-cropped to fill the rest
+     * Returns the encoded image bytes.
+     */
+    public function composeFixedRatio(string $sourceFile, string $adFile, int $width, string $format): string
+    {
+        if ($width < 1 || !function_exists('imagecreatefromstring')) {
+            throw new RuntimeException('This image cannot be composed.');
+        }
+
+        $this->assertUsableFile($sourceFile);
+        $this->assertUsableFile($adFile);
+        $source = $this->load($sourceFile);
+        $ad = $this->load($adFile);
+
+        $canvas = null;
+        try {
+            $totalH = max(2, (int) round($width * self::TOTAL_RATIO_H / self::TOTAL_RATIO_W));
+            $adHeightAtFullWidth = max(1, (int) round($width * imagesy($ad) / imagesx($ad)));
+            $panelH = max(1, min(self::MAX_AD_HEIGHT, $adHeightAtFullWidth, intdiv($totalH, 2)));
+            $baseH = $totalH - $panelH;
+
+            [$cropX, $cropY, $cropW, $cropH] = $this->centerCrop(imagesx($source), imagesy($source), $width / $baseH);
+            $this->assertCropInside($source, $cropX, $cropY, $cropW, $cropH);
+            $this->assertEnoughMemory($source, $ad, $width, $totalH, $panelH);
+
+            $canvas = $this->createCanvas($width, $totalH, $format);
+            $this->enableAlpha($source);
+            $this->enableAlpha($ad);
+
+            $this->paintBase($canvas, $source, [$cropX, $cropY, $cropW, $cropH], $width, $baseH);
+            $this->paintPanelBackground($canvas, $ad, $width, $baseH, $panelH);
+            $this->paintAd($canvas, $ad, $width, $baseH, $panelH);
+
             return $this->encode($canvas, $format);
         } finally {
             unset($source, $ad, $canvas);

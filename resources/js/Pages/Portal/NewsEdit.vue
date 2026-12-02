@@ -14,7 +14,7 @@ const page = usePage()
 const form = useForm({
   ...props.article,
   tags: '',
-  sections: props.sections.map((section, index) => ({ ...section, image: null, preview_url: null, media_id: section.media_id ?? null, local_key: section.media_id ? `media-${section.media_id}` : `legacy-${index}`, media_type: Number(section.media_type), section_no: section.section_no ?? index + 1 })),
+  sections: props.sections.map((section, index) => ({ ...section, image_url: section.image_url || '', image: null, preview_url: null, media_id: section.media_id ?? null, local_key: section.media_id ? `media-${section.media_id}` : `legacy-${index}`, media_type: Number(section.media_type), section_no: section.section_no ?? index + 1 })),
 })
 const tagItems = ref((props.article.tags || '').split(',').map((tag) => tag.trim()).filter(Boolean))
 const tagDraft = ref('')
@@ -130,7 +130,15 @@ function addSection() {
 function selectImage(section, event) {
   if (section.preview_url?.startsWith('blob:')) URL.revokeObjectURL(section.preview_url)
   section.image = event.target.files?.[0] || null
+  if (section.image) section.image_url = ''
   section.preview_url = section.image ? URL.createObjectURL(section.image) : null
+}
+
+function selectImageUrl(section) {
+  if (section.image_url.trim()) {
+    section.image = null
+    section.preview_url = section.image_url.trim()
+  } else section.preview_url = null
 }
 
 function removeSection(index) {
@@ -201,10 +209,13 @@ function submit() {
           <div class="col-12"><div class="form-check form-switch"><input :id="`media-kind-${index}`" class="form-check-input" type="checkbox" :checked="Number(section.media_type) === 2" @change="changeMediaType(section, $event.target.checked ? 2 : 1)"><label class="form-check-label" :for="`media-kind-${index}`">{{ Number(section.media_type) === 2 ? 'Video para (switch to image)' : 'Image para (switch to video)' }}</label></div></div>
           <template v-if="Number(section.media_type) !== 2">
             <div class="col-md-6">
-              <label class="form-label">Image <span class="text-danger">*</span></label>
+              <label class="form-label">Image file</label>
               <input class="form-control" type="file" accept=".jpg,.jpeg,.png,.webp,.gif" @change="selectImage(section, $event)">
+              <label class="form-label mt-2">Or image URL <span class="text-danger">*</span></label>
+              <input v-model="section.image_url" class="form-control" type="url" maxlength="500" placeholder="https://example.com/image.jpg" @input="selectImageUrl(section)">
+              <div class="form-text">Upload an image or paste its direct URL. {{ section.media_url ? 'Leave both empty to keep the current image.' : 'Choose a file or enter a URL.' }}</div>
               <img v-if="section.preview_url || section.media_url" class="news-edit-media-preview d-block mt-2" :src="section.preview_url || section.media_url" alt="Selected news image preview">
-              <div class="form-text">{{ section.image ? `Selected: ${section.image.name}` : section.media_url ? 'Choose a new image to replace the current one. Leave empty to keep it.' : 'Choose an image for this section.' }}</div>
+              <div class="form-text">{{ section.image ? `Selected: ${section.image.name}` : section.image_url ? 'Using the image URL above.' : section.media_url ? 'Current image will be kept.' : 'Choose an image for this section.' }}</div>
               <div v-if="form.errors[`sections.${index}.image`]" class="invalid-feedback d-block">{{ form.errors[`sections.${index}.image`] }}</div>
               <div class="form-check mt-2"><input :id="`cover-${index}`" v-model="section.is_cover" class="form-check-input" type="radio" :value="true" name="news-cover" @change="form.sections.forEach((item) => { if (item !== section) item.is_cover = false })"><label class="form-check-label" :for="`cover-${index}`">Cover image</label></div>
             </div>

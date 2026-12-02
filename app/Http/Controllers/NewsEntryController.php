@@ -69,6 +69,7 @@ class NewsEntryController extends Controller
             'sections' => ['required', 'array', 'min:1', 'max:30'], 'sections.*.media_type' => ['required', 'in:1,2'],
             'sections.*.text' => ['nullable', 'string'], 'sections.*.caption' => ['nullable', 'string', 'max:300'],
             'sections.*.image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp,gif', 'max:5120'],
+            'sections.*.image_url' => ['nullable', 'url:http,https', 'max:500'],
             'sections.*.video_link' => ['nullable', 'url:http,https', 'max:255'], 'sections.*.is_cover' => ['nullable', 'boolean'],
             'tags' => ['nullable', 'array', 'max:20'], 'tags.*' => ['string', 'max:250'],
             'reporter_ids' => ['nullable', 'array', 'max:20'], 'reporter_ids.*' => ['integer'], 'reporter_name' => ['nullable', 'string', 'max:1000'],
@@ -94,7 +95,7 @@ class NewsEntryController extends Controller
         foreach ($resolved['errors'] as $field => $message) $validator->errors()->add($field, $message);
         $images = [];
         foreach ($data['sections'] as $i => $section) {
-            if ($section['media_type'] == 1 && !$request->file("sections.{$i}.image")) $validator->errors()->add("sections.{$i}.image", 'Choose an image.');
+            if ($section['media_type'] == 1 && !$request->file("sections.{$i}.image") && empty($section['image_url'])) $validator->errors()->add("sections.{$i}.image", 'Choose an image or enter an image URL.');
             if ($section['media_type'] == 2 && empty($section['video_link'])) $validator->errors()->add("sections.{$i}.video_link", 'Enter a video link.');
             if ($section['media_type'] == 1) $images[] = $i;
         }
@@ -113,10 +114,13 @@ class NewsEntryController extends Controller
                 foreach ($data['sections'] as $i => $s) if (($s['media_type'] == 1) && !empty($s['is_cover'])) $coverIndex = $i;
                 $reporters = $reporterSvc->persist($resolved['selected'], $resolved['new']);
                 $reporterText = implode(', ', array_column($reporters, 'name'));
+                $coverUrlExtension = $coverIndex !== null && !$request->file("sections.{$coverIndex}.image")
+                    ? pathinfo(parse_url($data['sections'][$coverIndex]['image_url'], PHP_URL_PATH) ?: '', PATHINFO_EXTENSION)
+                    : '';
                 $id = $db->table('news_common_info')->insertGetId([
                     'news_headline' => $data['news_headline'], 'headline_tag' => $data['headline_tag'] ?? '', 'news_details_brief' => $data['news_details_brief'] ?? '',
                     'news_reporter' => mb_substr($reporterText, 0, 100), 'author_id' => $reporters[0]['id'],
-                    'img_ext' => $coverIndex === null ? '' : '.' . $request->file("sections.{$coverIndex}.image")->guessExtension(),
+                    'img_ext' => $coverIndex === null ? '' : ($request->file("sections.{$coverIndex}.image") ? '.' . $request->file("sections.{$coverIndex}.image")->guessExtension() : ($coverUrlExtension ? '.' . $coverUrlExtension : '')),
                     'cat_id' => $data['cat_id'], 'cat_child_1' => $data['cat_child_1'] ?? 0, 'cat_child_2' => $data['cat_child_2'] ?? 0,
                     'page_id' => null, 'news_status' => $data['news_status'], 'news_type' => $data['news_type'], 'spc_type' => 0,
                     'catStatus' => 1, 'latestStatus' => 1, 'news_pub_date' => $now->toDateString(), 'news_pub_time' => $now->format('H:i:s'),
@@ -137,15 +141,20 @@ class NewsEntryController extends Controller
                     $path = ''; $video = '';
                     if ($section['media_type'] == 1) {
                         $file = $request->file("sections.{$i}.image");
-                        $ext = strtolower($file->guessExtension());
-                        $dir = public_path("images/news/{$portalId}/" . $now->format('Y/m'));
-                        File::ensureDirectoryExists($dir);
-                        $filename = "{$id}_{$num}.{$ext}";
-                        $file->move($dir, $filename);
-                        $path = "images/news/{$portalId}/" . $now->format('Y/m') . "/{$filename}";
-                        $written[] = public_path($path);
+                        if ($file) {
+                            $ext = strtolower($file->guessExtension());
+                            $dir = public_path("images/news/{$portalId}/" . $now->format('Y/m'));
+                            File::ensureDirectoryExists($dir);
+                            $filename = "{$id}_{$num}.{$ext}";
+                            $file->move($dir, $filename);
+                            $path = "images/news/{$portalId}/" . $now->format('Y/m') . "/{$filename}";
+                            $written[] = public_path($path);
+                        } else {
+                            $path = trim((string) ($section['image_url'] ?? ''));
+                        }
                         if ($i === $coverIndex) $coverCaption = $caption;
-                        $details .= '<figure class="news-media"><img src="/' . e($path) . '" alt="' . e($caption) . '">';
+                        $imageSrc = preg_match('~^https?://~i', $path) ? $path : '/' . ltrim($path, '/\\');
+                        $details .= '<figure class="news-media"><img src="' . e($imageSrc) . '" alt="' . e($caption) . '">';
                         if ($caption !== '') $details .= '<figcaption>' . e($caption) . '</figcaption>';
                         $details .= '</figure>';
                     } else {

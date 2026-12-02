@@ -46,7 +46,7 @@ class NewsManagementController extends Controller
             $item->frontend_url = $frontendUrl . '/news?' . http_build_query(['id' => $item->news_id]);
             $item->edit_url = route('news.edit', $item->news_id);
             $item->delete_url = route('news.destroy', $item->news_id);
-            $item->cover_url = $item->cover_path ? url('/' . ltrim($item->cover_path, '/\\')) : null;
+            $item->cover_url = $item->cover_path ? $this->mediaUrl($item->cover_path) : null;
             $item->status_label = config('news.status')[(int) $item->news_status] ?? 'Unknown';
             $item->published_at = trim((string) $item->news_pub_date . ' ' . substr((string) $item->news_pub_time, 0, 5));
 
@@ -81,7 +81,8 @@ class NewsManagementController extends Controller
                 'media_type' => (int) $media->media_type,
                 'caption' => $media->caption,
                 'is_cover' => (bool) $media->is_cover,
-                'media_url' => $media->img_path ? url('/' . ltrim($media->img_path, '/\\')) : null,
+                'media_url' => $media->img_path ? $this->mediaUrl($media->img_path) : null,
+                'image_url' => $media->img_path && preg_match('~^https?://~i', $media->img_path) ? $media->img_path : '',
                 'video_link' => $media->video_link,
                 'text' => $this->sanitizeHtml($texts[(int) $media->section_no] ?? ''),
             ];
@@ -156,6 +157,7 @@ class NewsManagementController extends Controller
             'sections.*.video_link' => ['nullable', 'url:http,https', 'max:255'], 'sections.*.text' => ['nullable', 'string'],
             'sections.*.caption' => ['nullable', 'string', 'max:300'],
             'sections.*.image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp,gif', 'max:10240'],
+            'sections.*.image_url' => ['nullable', 'url:http,https', 'max:500'],
         ]);
         $data = $validator->validate();
 
@@ -171,7 +173,7 @@ class NewsManagementController extends Controller
             $kind = (int) $section['media_type'];
             $old = $mediaId > 0 ? $existingMedia->get($mediaId) : null;
             $file = $request->file("sections.{$index}.image");
-            if ($kind === 1 && !$file && (!$old || (int) $old->media_type !== 1 || !$old->img_path)) $validator->errors()->add("sections.{$index}.image", 'Choose an image for this section.');
+            if ($kind === 1 && !$file && empty($section['image_url']) && (!$old || (int) $old->media_type !== 1 || !$old->img_path)) $validator->errors()->add("sections.{$index}.image", 'Choose an image or enter an image URL.');
             if ($kind === 2 && empty($section['video_link'])) $validator->errors()->add("sections.{$index}.video_link", 'Enter a video link.');
             if ($kind === 1 && !empty($section['is_cover'])) $coverCount++;
         }
@@ -217,9 +219,12 @@ class NewsManagementController extends Controller
                 $file->move($directory, $filename);
                 $path = 'images/news/' . $portalId . '/' . $now->format('Y/m') . '/' . $filename;
                 $newFiles[] = public_path($path);
-                if ($media && $media->img_path) $oldFiles[] = $media->img_path;
+                if ($media && $media->img_path && !preg_match('~^https?://~i', $media->img_path)) $oldFiles[] = $media->img_path;
+            } elseif ($kind === 1 && !empty($section['image_url'])) {
+                $path = trim((string) $section['image_url']);
+                if ($media && $media->img_path && $media->img_path !== $path && !preg_match('~^https?://~i', $media->img_path)) $oldFiles[] = $media->img_path;
             }
-            if ($media && (int) $media->media_type === 1 && $kind !== 1 && $media->img_path) $oldFiles[] = $media->img_path;
+            if ($media && (int) $media->media_type === 1 && $kind !== 1 && $media->img_path && !preg_match('~^https?://~i', $media->img_path)) $oldFiles[] = $media->img_path;
             $preparedSections[] = [
                 'media_id' => $mediaId ?: null, 'media_type' => $kind, 'section_no' => $index + 1,
                 'img_path' => $path, 'video_link' => $kind === 2 ? trim((string) ($section['video_link'] ?? '')) : '',
@@ -237,7 +242,7 @@ class NewsManagementController extends Controller
             $details .= '<div class="news-section" data-section="' . $number . '">' . $section['text'];
 
             if ($section['media_type'] === 1) {
-                $imageUrl = url('/' . ltrim($section['img_path'], '/\\'));
+                $imageUrl = $this->mediaUrl($section['img_path']);
                 $details .= '<figure class="news-media"><img src="' . e($imageUrl) . '" alt="' . e($caption) . '">';
                 if ($caption !== '') $details .= '<figcaption>' . e($caption) . '</figcaption>';
                 $details .= '</figure>';
@@ -399,6 +404,11 @@ class NewsManagementController extends Controller
         }
 
         return array_slice(array_values($values), 0, $limit);
+    }
+
+    private function mediaUrl(string $path): string
+    {
+        return preg_match('~^https?://~i', $path) ? $path : url('/' . ltrim($path, '/\\'));
     }
 
     private function sanitizeHtml(string $html): string
