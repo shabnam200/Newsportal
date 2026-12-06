@@ -59,6 +59,16 @@ class NewsApiController extends Controller
         return $this->listing($request, null, null, $categoryId);
     }
 
+    /** GET /api/v1/reporters/{reporterId}/news */
+    public function byReporter(Request $request, int $reporterId): JsonResponse
+    {
+        $db = DB::connection('tenant');
+        $reporter = $db->table('reporters')->where('id', $reporterId)->first(['id', 'name']);
+        if (!$reporter) return $this->notFound('Reporter was not found.');
+
+        return $this->listing($request, reporterId: $reporterId, reporter: $reporter);
+    }
+
     /** GET /api/v1/news/{newsId} */
     public function show(int $newsId): JsonResponse
     {
@@ -72,6 +82,17 @@ class NewsApiController extends Controller
             ]);
 
         if (!$news) return $this->notFound('Published news was not found.');
+
+        $reporters = $db->table('news_writer_info as w')
+            ->join('reporters as r', DB::raw('r.id'), '=', DB::raw('CAST(w.author_ids AS UNSIGNED)'))
+            ->where('w.news_id', $newsId)->where('w.writer_type', 1)
+            ->whereRaw("w.author_ids REGEXP '^[0-9]+$'")
+            ->orderBy('w.news_writer_id')->get(['r.id', 'r.name'])
+            ->unique('id')->values()->map(fn ($reporter) => [
+                'id' => (int) $reporter->id,
+                'name' => $reporter->name,
+                'news_url' => url('/api/v1/reporters/' . $reporter->id . '/news'),
+            ]);
 
         $info = $db->table('news_info')->where('news_id', $newsId)
             ->first(['news_slug', 'news_sub_headline', 'news_details', 'img_caption']);
@@ -90,6 +111,7 @@ class NewsApiController extends Controller
             'news_details' => $info->news_details ?? '',
             'news_slug' => $info->news_slug ?? null,
             'news_reporter' => $news->news_reporter,
+            'reporters' => $reporters,
             'category_name' => $category->name ?? $category->title ?? $category->en_name ?? null,
             'category_en_name' => $category->en_name ?? null,
             'news_status' => $news->news_status,
@@ -127,7 +149,7 @@ class NewsApiController extends Controller
         return $this->json(['data' => $media, 'meta' => ['news_id' => $newsId, 'total' => $media->count()]]);
     }
 
-    private function listing(Request $request, ?int $status = null, ?int $typeId = null, ?int $categoryId = null): JsonResponse
+    private function listing(Request $request, ?int $status = null, ?int $typeId = null, ?int $categoryId = null, ?int $reporterId = null, ?object $reporter = null): JsonResponse
     {
         $perPage = $request->query('per_page', $request->query('limit', config('portal_api.default_per_page', 50)));
         $page = $request->query('page', 1);
@@ -169,6 +191,14 @@ class NewsApiController extends Controller
                 $where->whereIn('cat_id', $categoryIds)->orWhereIn('cat_child_1', $categoryIds)->orWhereIn('cat_child_2', $categoryIds);
             });
         }
+        if ($reporterId !== null) {
+            $query->whereExists(function ($subquery) use ($reporterId) {
+                $subquery->selectRaw('1')->from('news_writer_info as reporter_news')
+                    ->whereColumn('reporter_news.news_id', 'view_news_common_info.news_id')
+                    ->where('reporter_news.writer_type', 1)
+                    ->where('reporter_news.author_ids', (string) $reporterId);
+            });
+        }
 
         $total = (clone $query)->count();
         $rows = $query->select(self::LIST_FIELDS)
@@ -183,7 +213,7 @@ class NewsApiController extends Controller
 
         return $this->json([
             'data' => $rows,
-            'meta' => ['page' => $page, 'per_page' => $perPage, 'total' => $total, 'last_page' => max(1, (int) ceil($total / $perPage))],
+            'meta' => ['page' => $page, 'per_page' => $perPage, 'total' => $total, 'last_page' => max(1, (int) ceil($total / $perPage)), ...($reporter ? ['reporter' => ['id' => (int) $reporter->id, 'name' => $reporter->name]] : [])],
         ]);
     }
 

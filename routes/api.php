@@ -34,6 +34,7 @@ Route::prefix('v1')->middleware('portal.api')->group(function () {
     Route::get('/news/status/{status}', [NewsApiController::class, 'byStatus'])->where('status', '[A-Za-z0-9_-]+');
     Route::get('/news/type/{type}', [NewsApiController::class, 'byType'])->where('type', '[A-Za-z0-9_-]+');
     Route::get('/news/category/{categoryId}', [NewsApiController::class, 'byCategory'])->whereNumber('categoryId');
+    Route::get('/reporters/{reporterId}/news', [NewsApiController::class, 'byReporter'])->whereNumber('reporterId');
     Route::get('/news/{newsId}/media', [NewsApiController::class, 'media'])->whereNumber('newsId');
     Route::get('/news/{newsId}', [NewsApiController::class, 'show'])->whereNumber('newsId');
     Route::get('/tables', [TenantDataController::class, 'tableList']);
