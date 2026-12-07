@@ -31,8 +31,9 @@ class AuthenticatePortalApiToken
                 ['Retry-After' => RateLimiter::availableIn($failKey)]);
         }
 
-        // Token in the URL path (/api/get_categories/{token}) or in a header (Authorization: Bearer / X-API-Token).
-        $token = $request->route('token') ?: $request->bearerToken() ?: $request->header('X-API-Token');
+        // Prefer X-API-Token so a reader API call can also use Authorization: Bearer <reader-token>.
+        // Existing integrations may continue to use Authorization: Bearer for the portal token.
+        $token = $request->route('token') ?: $request->header('X-API-Token') ?: $request->bearerToken();
         $token = is_string($token) ? trim($token) : '';
         $request->route()?->forgetParameter('token');
 

@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\AuthenticatePortalApiToken;
+use App\Http\Middleware\AuthenticateFrontendUser;
 use App\Http\Middleware\EnsureAdminAuthenticated;
 use App\Http\Middleware\EnsurePortalAuthenticated;
 use App\Http\Middleware\HandleInertiaRequests;
@@ -27,6 +28,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'admin.auth' => EnsureAdminAuthenticated::class,
             'portal.log' => LogPortalActivity::class,
             'portal.api' => AuthenticatePortalApiToken::class,
+            'frontend.user' => AuthenticateFrontendUser::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

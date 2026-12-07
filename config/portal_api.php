@@ -13,6 +13,9 @@ return [
     'default_per_page' => 50,
     'max_per_page' => 200,
 
+    // Reader access tokens are tenant-local and expire after this many days.
+    'frontend_token_lifetime_days' => (int) env('FRONTEND_API_TOKEN_LIFETIME_DAYS', 30),
+
     // Tenant tables that are NEVER served, even with a valid token (logins, sessions, secrets, private contacts).
     // A hidden table answers 404, exactly like a table that does not exist.
     'hidden_tables' => [
@@ -25,6 +28,9 @@ return [
         'app_user_info',         // device push ids + emails
         'email_subscriber_info', // subscriber emails
         'subscription_tbl',      // subscriber emails
+        'reader',                // reader credentials and account data
+        'reader_tokens',         // hashed reader API tokens
+        'saved_news',            // private per-reader bookmarks
     ],
 
     // Columns removed from every table (not returned, not filterable, not sortable).

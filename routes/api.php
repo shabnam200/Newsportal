@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\TenantDataController;
 use App\Http\Controllers\Api\NewsApiController;
+use App\Http\Controllers\Api\FrontendAuthController;
 use Illuminate\Support\Facades\Route;
 
 // Token in the URL path:  GET /api/get_categories/{token}
@@ -37,6 +38,20 @@ Route::prefix('v1')->middleware('portal.api')->group(function () {
     Route::get('/reporters/{reporterId}/news', [NewsApiController::class, 'byReporter'])->whereNumber('reporterId');
     Route::get('/news/{newsId}/media', [NewsApiController::class, 'media'])->whereNumber('newsId');
     Route::get('/news/{newsId}', [NewsApiController::class, 'show'])->whereNumber('newsId');
+
+    // Reader accounts are tenant-scoped. Portal API token selects the portal; reader bearer tokens authorize a user.
+    Route::prefix('auth')->group(function () {
+        Route::post('/register', [FrontendAuthController::class, 'register']);
+        Route::post('/login', [FrontendAuthController::class, 'login']);
+    });
+    Route::middleware('frontend.user')->group(function () {
+        Route::get('/me', [FrontendAuthController::class, 'me']);
+        Route::post('/auth/logout', [FrontendAuthController::class, 'logout']);
+        Route::get('/me/saved-news', [FrontendAuthController::class, 'savedNews']);
+        Route::get('/me/saved-news/{newsId}', [FrontendAuthController::class, 'savedNewsStatus'])->whereNumber('newsId');
+        Route::put('/me/saved-news/{newsId}', [FrontendAuthController::class, 'saveNews'])->whereNumber('newsId');
+        Route::delete('/me/saved-news/{newsId}', [FrontendAuthController::class, 'unsaveNews'])->whereNumber('newsId');
+    });
     Route::get('/tables', [TenantDataController::class, 'tableList']);
     Route::get('/tables/{table}', [TenantDataController::class, 'rows'])->where('table', '[A-Za-z0-9_]+');
     Route::get('/tables/{table}/{id}', [TenantDataController::class, 'find'])->where('table', '[A-Za-z0-9_]+');
