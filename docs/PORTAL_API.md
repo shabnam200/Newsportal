@@ -53,10 +53,89 @@ Errors are JSON: `{ "error": "<code>", "message": "..." }` (401 bad/missing toke
 
 ## What is NOT exposed
 Configured in `config/portal_api.php`:
-- tables `users, user_profiles, user_autologin, login_attempts, ci_sessions, app_setting_info, app_user_info, email_subscriber_info, subscription_tbl` (they answer 404);
+- tables `users, user_profiles, user_autologin, login_attempts, ci_sessions, app_setting_info, app_user_info, email_subscriber_info, subscription_tbl, saved_news, reader_mobile_normalization_conflicts` (they answer 404), plus every table whose name starts with `reader` or `frontend_` (`hidden_table_prefixes`, e.g. `reader`, `reader_tokens`);
 - columns such as `password`, `*_key`, `app_token`, `gcmID`, `last_ip`, `member_email`, `member_phone` in every table.
 
 Remove an entry from those lists only if you really want it public.
+
+## Reader login and registration
+
+The tenant-scoped reader routes are `POST /api/v1/auth/register` and `POST /api/v1/auth/login`.
+Both need the portal API token so the backend can select the tenant database. Keep that token on the
+server-side frontend proxy and pass it in `X-API-Token`; the reader bearer token is separate.
+
+- Login counts failed password checks only, per portal, per 15 minutes: 5 per normalized identifier + client IP, 20 per normalized identifier from any IP, and 30 per client IP.
+- A successful login clears that identifier's counters. IP failures remain until their window expires.
+- Registration allows 10 attempts per client IP, per portal, per hour; invalid submissions count too.
+- Throttled requests return HTTP 429 with `Retry-After` in seconds.
+- Reader API tokens are capped at 10 per user per tenant by default (`FRONTEND_AUTH_TOKEN_MAX_PER_USER`); issuing a token removes that user's oldest excess tokens.
+- `php artisan frontend:prune-tokens` removes expired reader tokens from every tenant. It is scheduled daily; the Laravel scheduler must be running (`php artisan schedule:run` from the host scheduler).
+- Invalid credentials return HTTP 401 with the same message for unknown, disabled, and password-mismatch accounts. Validation errors remain HTTP 422.
+- Reader mobile numbers are stored in normalized form. Bangladesh `01XXXXXXXXX`,
+  `8801XXXXXXXXX`, and `+8801XXXXXXXXX` inputs become `+8801XXXXXXXXX`; separators
+  (spaces, dashes, dots, and parentheses) are removed. Other `+` numbers must contain
+  8–15 digits. Login applies the same normalization as registration.
+- Tenant migration `2026_12_08_000001_normalize_reader_mobile_numbers.sql` converts
+  unambiguous existing numbers. Invalid numbers and numbers that collide after
+  normalization remain unchanged and are recorded, with their reader IDs and original
+  values, in `reader_mobile_normalization_conflicts`. Login and registration block a
+  canonical number listed there until the portal administrator resolves the accounts;
+  the migration does not delete or merge readers.
+- Defaults can be changed with `FRONTEND_AUTH_LOGIN_IDENTIFIER_MAX_ATTEMPTS`,
+  `FRONTEND_AUTH_LOGIN_IDENTIFIER_DECAY_SECONDS`, `FRONTEND_AUTH_LOGIN_IDENTIFIER_IP_MAX_ATTEMPTS`,
+  `FRONTEND_AUTH_LOGIN_IDENTIFIER_IP_DECAY_SECONDS`, `FRONTEND_AUTH_LOGIN_IP_MAX_ATTEMPTS`,
+  `FRONTEND_AUTH_LOGIN_IP_DECAY_SECONDS`, `FRONTEND_AUTH_REGISTER_IP_MAX_ATTEMPTS`, and
+  `FRONTEND_AUTH_REGISTER_IP_DECAY_SECONDS`.
+
+### Reader session and saved news
+
+Every request below needs **both** headers: `X-API-Token: <portal-token>` (selects the portal; keep it on the
+server-side proxy) and, for the authenticated routes, `Authorization: Bearer <reader-token>` (from register/login).
+Reader tokens are stored hashed, expire after 30 days by default (`FRONTEND_API_TOKEN_LIFETIME_DAYS`) and are
+revoked on logout.
+
+```bash
+# register (email or mobile, at least one)
+curl -X POST "$API/api/v1/auth/register" -H "X-API-Token: $PORTAL" -H "Content-Type: application/json" \
+  -d '{"name":"Rahim","email":"rahim@example.com","password":"Passw0rd!","password_confirmation":"Passw0rd!"}'
+# -> 201 {"data":{"user":{"id":1,"name":"Rahim","email":"rahim@example.com","mobile":null,...},
+#                 "token":"npu_...","token_type":"Bearer","expires_at":"2027-01-06T10:00:00+06:00"}}
+
+# login (identifier = email or mobile)
+curl -X POST "$API/api/v1/auth/login" -H "X-API-Token: $PORTAL" -H "Content-Type: application/json" \
+  -d '{"identifier":"rahim@example.com","password":"Passw0rd!"}'
+# -> 200 same shape as register
+```
+
+| Method & path | Purpose | Success |
+|---|---|---|
+| `GET /api/v1/me` | Logged-in reader | `200 {"data":{"user":{...}}}` |
+| `POST /api/v1/auth/logout` | Revoke the current reader token | `200 {"message":"Logged out."}` |
+| `GET /api/v1/me/saved-news?page=1&per_page=20` | Saved, still-published news, newest saved first (`per_page` max 100) | `200 {"data":[{news_id, news_headline, news_details_brief, news_slug, reporter_names, category_name, published_at, news_status, news_type, cover_img_url, saved_at}],"meta":{page, per_page, total, last_page}}` |
+| `GET /api/v1/me/saved-news/{newsId}` | Is this news saved? | `200 {"data":{"news_id":5,"saved":true}}` |
+| `PUT /api/v1/me/saved-news/{newsId}` | Save a published news (idempotent) | `200 {"message":"News saved.","data":{"news_id":5,"saved":true}}` |
+| `DELETE /api/v1/me/saved-news/{newsId}` | Remove from saved list (idempotent) | `200 {"data":{"news_id":5,"saved":false}}` |
+
+```bash
+curl -X PUT "$API/api/v1/me/saved-news/5" -H "X-API-Token: $PORTAL" -H "Authorization: Bearer $READER"
+curl "$API/api/v1/me/saved-news?page=1&per_page=20" -H "X-API-Token: $PORTAL" -H "Authorization: Bearer $READER"
+```
+
+Errors (JSON): `401 unauthenticated` (missing/expired/revoked reader token) or `401 invalid_credentials` (login),
+`404 not_found` (saving news that is missing or not published), `422` (validation, invalid pagination),
+`429 rate_limited` (with `Retry-After`). News that is later unpublished is hidden from the saved list but its
+saved row is kept, so it reappears if the news is published again.
+
+### Reverse proxy client IP
+
+Set `TRUSTED_PROXIES` to the IP addresses or CIDRs of the reverse proxies in front of Laravel,
+comma-separated (for example `127.0.0.1,10.0.0.10`). `*` is also accepted only when Laravel is reachable
+exclusively through a trusted proxy. Do not trust arbitrary forwarded headers from direct public clients.
+
+The frontend server-side proxy must forward the visitor's original IP in `X-Forwarded-For`. The trusted
+edge proxy should overwrite or safely append that header, and Laravel must only trust the proxy hops you
+control; otherwise callers could spoof their IP and evade per-IP limits. The application uses Laravel's
+trusted-proxy middleware to resolve `Request::ip()` from that header.
 
 ## Limits and safety
 - Read-only (GET only). Only the database of the token's portal is reachable.

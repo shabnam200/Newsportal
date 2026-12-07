@@ -277,6 +277,7 @@ class TenantDataController extends Controller
     private function tables(): array
     {
         $hidden = array_map('strtolower', config('portal_api.hidden_tables', []));
+        $prefixes = array_map('strtolower', config('portal_api.hidden_table_prefixes', []));
 
         $rows = DB::connection('tenant')->select(
             "SELECT TABLE_NAME AS name FROM information_schema.TABLES
@@ -285,7 +286,14 @@ class TenantDataController extends Controller
 
         return array_values(array_filter(
             array_map(fn ($r) => $r->name, $rows),
-            fn ($name) => !in_array(strtolower($name), $hidden, true)
+            function ($name) use ($hidden, $prefixes) {
+                $lower = strtolower($name);
+                if (in_array($lower, $hidden, true)) return false;
+                foreach ($prefixes as $prefix) {
+                    if ($prefix !== '' && str_starts_with($lower, $prefix)) return false;
+                }
+                return true;
+            }
         ));
     }
 

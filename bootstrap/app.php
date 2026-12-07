@@ -19,6 +19,13 @@ return Application::configure(basePath: dirname(__DIR__))
         commands: __DIR__.'/../routes/console.php'
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        $trustedProxies = env('TRUSTED_PROXIES');
+        if (is_string($trustedProxies)) {
+            $trustedProxies = trim($trustedProxies);
+            $trustedProxies = $trustedProxies === '' ? null : $trustedProxies;
+        }
+        $middleware->trustProxies(at: $trustedProxies);
+
         $middleware->web(append: [
             HandleInertiaRequests::class,
         ]);

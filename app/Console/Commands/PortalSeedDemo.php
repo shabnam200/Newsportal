@@ -25,7 +25,7 @@ use Illuminate\Support\Str;
  */
 class PortalSeedDemo extends Command
 {
-    protected $signature = 'portal:seed-demo {portal? : Portal id (optional)} {--reset : Delete earlier demo news before seeding} {--repair : Create the tenant database if it is missing}';
+    protected $signature = 'portal:seed-demo {portal? : Portal id (optional)} {--reset : Delete earlier demo news before seeding} {--repair : Create the tenant database if it is missing} {--keep-settings : Preserve the portal\'s existing site settings and branding}';
     protected $description = 'Seed demo categories, site settings and news into one portal (for testing)';
 
     private const SOURCE_MARK = 'https://example.com/';
@@ -57,7 +57,11 @@ class PortalSeedDemo extends Command
         }
 
         $categoryIds = $this->seedCategories($db);
-        $this->seedSettings($db);
+        if ($this->option('keep-settings')) {
+            $this->line('Existing site settings preserved.');
+        } else {
+            $this->seedSettings($db);
+        }
         $count = $this->seedNews($db, $categoryIds);
 
         $this->info("Done for \"{$portal->portal_name}\": " . count($categoryIds) . ' categories, site settings, ' . $count . ' new news added.');
