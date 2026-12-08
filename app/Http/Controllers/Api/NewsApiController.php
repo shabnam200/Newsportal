@@ -108,16 +108,25 @@ class NewsApiController extends Controller
         $category = $categoryId
             ? $db->table('categories')->where('id', $categoryId)->first(['name', 'en_name', 'title'])
             : null;
+        // Share/SEO metadata for ONE article: the article's own values win, then what describes THIS article
+        // (its headline, brief and cover photo), and only then the portal-wide defaults.
+        //   title       : news SEO title -> headline            -> portal title
+        //   description : news SEO desc  -> news brief (clean)  -> portal description
+        //   keywords    : news SEO keywords                     -> portal keywords
+        //   image       : news SEO image -> cover photo         -> portal default image -> portal logo
         $seoTitle = trim((string) ($seo->seo_title ?? ''));
         $seoKeywords = trim((string) ($seo->seo_keyword ?? ''));
         $seoDescription = trim((string) ($seo->seo_description ?? ''));
         $seoImagePath = trim((string) ($seo->seo_image_path ?? ''));
-        if ($seoTitle === '') $seoTitle = trim((string) ($portalMeta->web_title ?? '')) ?: $news->news_headline;
+        if ($seoTitle === '') $seoTitle = trim((string) $news->news_headline);
+        if ($seoTitle === '') $seoTitle = trim((string) ($portalMeta->web_title ?? ''));
+        if ($seoDescription === '') $seoDescription = $this->plainText($news->news_details_brief, 200);
+        if ($seoDescription === '') $seoDescription = trim((string) ($portalMeta->web_description ?? ''));
         if ($seoKeywords === '') $seoKeywords = trim((string) ($portalMeta->web_keyword ?? ''));
-        if ($seoDescription === '') $seoDescription = trim((string) ($portalMeta->web_description ?? '')) ?: $news->news_details_brief;
+        if ($seoImagePath === '') $seoImagePath = trim((string) ($cover->img_path ?? ''));
         if ($seoImagePath === '') $seoImagePath = trim((string) ($portalMeta->default_meta_image_path ?? ''));
         if ($seoImagePath === '') $seoImagePath = trim((string) ($portalMeta->brand_logo_path ?? ''));
-        if ($seoImagePath === '') $seoImagePath = $cover->img_path ?? null;
+        if ($seoImagePath === '') $seoImagePath = null;
 
         return $this->json(['data' => [
             'news_id' => $news->news_id,
@@ -254,7 +263,12 @@ class NewsApiController extends Controller
         $keywords = trim((string) ($reporter->meta_keywords ?? ''));
         $imagePath = trim((string) ($reporter->meta_image_path ?? ''));
 
-        if ($title === '') $title = trim((string) ($portalMeta->web_title ?? ''));
+        if ($title === '') {
+            // Own title -> "Reporter name | Portal title" so every reporter page gets a different title.
+            $name = trim((string) $reporter->name);
+            $portalTitle = trim((string) ($portalMeta->web_title ?? ''));
+            $title = $name !== '' ? ($portalTitle !== '' ? $name . ' | ' . $portalTitle : $name) : $portalTitle;
+        }
         if ($description === '') $description = trim((string) ($portalMeta->web_description ?? ''));
         if ($keywords === '') $keywords = trim((string) ($portalMeta->web_keyword ?? ''));
         if ($imagePath === '') $imagePath = trim((string) ($portalMeta->default_meta_image_path ?? ''));
@@ -294,6 +308,14 @@ class NewsApiController extends Controller
                 ->orWhereRaw('LOWER(type_name) = ?', [strtolower($type)]);
         })->first(['news_type_id']);
         return $row ? (int) $row->news_type_id : null;
+    }
+
+    /** HTML-free, single-spaced, length-limited text for meta descriptions. */
+    private function plainText(?string $html, int $limit): string
+    {
+        $text = html_entity_decode(strip_tags((string) $html), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $text = trim((string) preg_replace('/\s+/u', ' ', $text));
+        return mb_strlen($text) > $limit ? rtrim(mb_substr($text, 0, $limit - 1)) . '…' : $text;
     }
 
     private function assetUrl(?string $path): ?string

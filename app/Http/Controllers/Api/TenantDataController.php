@@ -24,7 +24,6 @@ class TenantDataController extends Controller
             'tables_available' => count($this->tables()),
             'endpoints' => [
                 'GET /api/v1/site-settings' => 'public header and footer settings for this portal',
-                'GET /api/v1/ads?page={page}&position={position}' => 'active ads for a page placement; category pages also accept category_id',
                 'GET /api/v1/news' => 'published news; optional status, type, category_id, page, per_page',
                 'GET /api/v1/news/status/{status}' => 'published news by status ID or slug (lead, top, breaking, general, selective)',
                 'GET /api/v1/news/type/{type}' => 'published news by type ID or slug (normal, photo, video)',
@@ -92,26 +91,31 @@ class TenantDataController extends Controller
                 $row->image_url = $row->image_path
                     ? url('/image/' . ltrim($row->image_path, '/\\')) . '?size=500'
                     : null;
+                // Own meta first, then what describes this category, then the portal defaults.
+                //   title       : meta title -> "Category name | Portal title"
+                //   description : meta desc  -> category description -> portal description
+                //   keywords    : meta kw    -> category keywords    -> portal keywords
+                //   image       : meta image -> category image       -> portal default image -> portal logo
                 $portalTitle = trim((string) ($portalSettings->web_title ?? ''));
+                $name = trim((string) $row->name);
                 $row->meta_title = trim((string) $row->meta_title) !== ''
                     ? $row->meta_title
-                    : ($portalTitle !== '' ? $portalTitle : $row->name);
-                $portalDescription = trim((string) ($portalSettings->web_description ?? ''));
-                $portalKeywords = trim((string) ($portalSettings->web_keyword ?? ''));
+                    : ($name !== '' ? ($portalTitle !== '' ? $name . ' | ' . $portalTitle : $name) : $portalTitle);
                 $row->meta_description = trim((string) $row->meta_description) !== ''
                     ? $row->meta_description
-                    : ($portalDescription !== '' ? $portalDescription : $row->description);
+                    : (trim((string) $row->description) !== '' ? $row->description : trim((string) ($portalSettings->web_description ?? '')));
                 $row->meta_keywords = trim((string) $row->meta_keywords) !== ''
                     ? $row->meta_keywords
-                    : ($portalKeywords !== '' ? $portalKeywords : $row->keywords);
+                    : (trim((string) $row->keywords) !== '' ? $row->keywords : trim((string) ($portalSettings->web_keyword ?? '')));
                 $portalMetaImage = trim((string) ($portalSettings->default_meta_image_path ?? ''));
                 $row->meta_image_url = $row->meta_image_path
                     ? url('/image/' . ltrim($row->meta_image_path, '/\\')) . '?size=1200'
-                    : ($portalMetaImage !== ''
-                        ? url('/image/' . ltrim($portalMetaImage, '/\\')) . '?size=1200'
-                        : (!empty($portalSettings->brand_logo_path)
-                            ? url('/' . ltrim($portalSettings->brand_logo_path, '/\\'))
-                            : $row->image_url));
+                    : ($row->image_url
+                        ?: ($portalMetaImage !== ''
+                            ? url('/image/' . ltrim($portalMetaImage, '/\\')) . '?size=1200'
+                            : (!empty($portalSettings->brand_logo_path)
+                                ? url('/' . ltrim($portalSettings->brand_logo_path, '/\\'))
+                                : null)));
                 unset($row->meta_image_path);
 
                 return $row;

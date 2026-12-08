@@ -12,29 +12,28 @@
 GET http://localhost:8000/api/get_categories/{token}
 ```
 Returns the portal's categories as a tree (`children` inside each category). Options: `?flat=1` (plain list), `?status=1` (active only).
-Category `meta_title`, `meta_description`, and `meta_keywords` use the category's own value first, then the
-portal's SEO title, description, or keywords from Portal Info. `meta_image_url` uses the category meta image,
-then the portal default meta image, header logo, and category image.
+Category metadata falls back in this order:
+- `meta_title`: category meta title, then "Category name | Portal title".
+- `meta_description`: category meta description, then the category description, then the portal description.
+- `meta_keywords`: category meta keywords, then the category keywords, then the portal keywords.
+- `meta_image_url`: category meta image, then the category image, then the portal default meta image, then the portal logo.
 Note: a token in the URL is stored in server/proxy access logs; prefer the header form below for anything public.
 
 `GET /api/v1/news/{newsId}` includes `seo_title`, `seo_keyword`, `seo_description`, and `seo_image_url`.
-Each uses the news-specific SEO value when set, then falls back to the portal defaults from Portal Info.
+The article's own SEO value wins; otherwise it describes the article itself before using portal defaults:
+- `seo_title`: news SEO title, then the headline, then the portal title.
+- `seo_description`: news SEO description, then the news brief (HTML removed, max 200 characters), then the portal description.
+- `seo_keyword`: news SEO keywords, then the portal keywords.
+- `seo_image_url`: news SEO image, then the cover photo, then the portal default meta image, then the portal logo.
+
 The response's `reporters` array also includes each reporter's resolved `meta_title`, `meta_description`,
 `meta_keywords`, and `meta_image_url`. `GET /api/v1/reporters/{reporterId}/news` includes the same resolved
-metadata in `meta.reporter`. Reporter-specific values take precedence; blank fields use Portal Info defaults.
+metadata in `meta.reporter`. Reporter-specific values win; a blank title becomes "Reporter name | Portal title",
+and blank description, keywords, and image use the portal defaults.
 
 `GET /api/v1/site-settings` includes `banner_logo_url` and `favicon_url` along with the portal's other branding.
 Use `banner_logo_url` as the background/placeholder for lazy-loaded news images; the Portal News Management
 thumbnails use it automatically while their images load.
-
-## Advertisements
-
-`GET /api/v1/ads?page=HOM&position=top_banner` returns active ads for one page placement whose start/end
-dates include the portal's current date. Page codes and positions are configured in Portal Ad Management.
-For category-page ads, pass `category_id` to include global ads and ads targeted to that category; without
-it, only global category-page ads are returned. The endpoint returns the creative URL, title, click-through
-URL, and legacy size code. It uses the same `X-API-Token` or `Authorization: Bearer` portal token as other
-`/api/v1` endpoints.
 
 ## Any table / the whole database (token in the URL)
 | URL | Returns |

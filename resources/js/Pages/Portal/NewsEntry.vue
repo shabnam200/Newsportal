@@ -162,7 +162,7 @@ onBeforeUnmount(() => {
    <div class="col-md-6"><label class="form-label">Meta title</label><input class="form-control" name="seo_title" maxlength="250"><div class="invalid-feedback"></div></div>
    <div class="col-md-6"><label class="form-label">Meta keywords</label><input class="form-control" name="seo_keyword" maxlength="350"><div class="invalid-feedback"></div></div>
    <div class="col-md-6"><label class="form-label">Meta description</label><textarea class="form-control" name="seo_description" maxlength="400" rows="3"></textarea><div class="invalid-feedback"></div></div>
-   <div class="col-md-6"><label class="form-label">Meta image</label><input class="form-control" type="file" name="seo_image" accept="image/jpeg,image/png,image/webp,image/gif,image/bmp"><div class="invalid-feedback"></div><div class="form-text">If left blank, portal defaults will be used.</div></div>
+   <div class="col-md-6"><label class="form-label">Meta image</label><input class="form-control" type="file" name="seo_image" accept="image/jpeg,image/png,image/webp,image/gif,image/bmp"><div class="invalid-feedback"></div><div class="form-text">If left blank, the news cover photo is used (then the portal default image).</div></div>
   </div></div></div>
  </form>
  <div class="d-flex justify-content-end mb-4"><button type="submit" form="news-form" class="btn btn-primary news-save-button">Save news</button></div>

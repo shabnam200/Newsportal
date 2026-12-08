@@ -326,7 +326,7 @@ function submit() {
           <div v-if="form.seo_image" class="form-text">Selected: {{ form.seo_image.name }}</div>
           <div v-if="article.seo_image_url && !form.seo_image" class="form-check mt-2"><input id="clear-seo-image" v-model="form.clear_seo_image" class="form-check-input" type="checkbox"><label class="form-check-label" for="clear-seo-image">Remove current meta image</label></div>
           <div v-if="form.errors.seo_image" class="invalid-feedback d-block">{{ form.errors.seo_image }}</div>
-          <div class="form-text">If left blank, portal defaults will be used.</div>
+          <div class="form-text">If left blank, the news cover photo is used (then the portal default image).</div>
         </div>
       </div></div></div>
 
