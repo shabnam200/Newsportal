@@ -7,6 +7,7 @@ use App\Http\Controllers\Admin\DashboardController as AdminDashboardController;
 use App\Http\Controllers\Admin\PortalController as AdminPortalController;
 use App\Http\Controllers\Admin\PortalSupportController as AdminPortalSupportController;
 use App\Http\Controllers\Admin\RequestController as AdminRequestController;
+use App\Http\Controllers\AdManagementController;
 use App\Http\Controllers\CategoryController;
 use App\Http\Controllers\FallbackController;
 use App\Http\Controllers\ImageController;
@@ -61,6 +62,11 @@ Route::middleware(['portal.auth', 'portal.log'])->group(function () {
     Route::get('/news/{id}/edit', [NewsManagementController::class, 'edit'])->whereNumber('id')->name('news.edit');
     Route::put('/news/{id}', [NewsManagementController::class, 'update'])->whereNumber('id')->name('news.update');
     Route::delete('/news/{id}', [NewsManagementController::class, 'destroy'])->whereNumber('id')->name('news.destroy');
+
+    Route::get('/ads', [AdManagementController::class, 'index'])->name('ads.index');
+    Route::post('/ads', [AdManagementController::class, 'store'])->name('ads.store');
+    Route::put('/ads/{id}', [AdManagementController::class, 'update'])->whereNumber('id')->name('ads.update');
+    Route::delete('/ads/{id}', [AdManagementController::class, 'destroy'])->whereNumber('id')->name('ads.destroy');
 
     Route::post('/subscription/grace', [PortalBillingController::class, 'requestGrace'])->name('portal.grace.request');
     Route::post('/subscription/purchase', [PortalBillingController::class, 'requestPurchase'])->name('portal.purchase.request');

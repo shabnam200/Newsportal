@@ -44,6 +44,10 @@ responses use these values first and fall back to the portal defaults. Run `php 
 `2026_12_08_000008_add_banner_logo_and_favicon_to_app_config.sql` adds portal-specific banner-logo and favicon
 paths. The banner logo is available as a placeholder for lazy-loaded news images. Run `php artisan tenants:migrate`.
 
+`2026_12_08_000009_add_ad_position_to_ad_info.sql` stores the selected ad placement separately from the legacy
+`ad_size` field. Existing ads keep a null position until edited. Run `php artisan tenants:migrate`.
+The Portal Ad Management module stores new creatives under a portal-specific path in `public/images/ads/`.
+
 ## Reporters
 
 `2026_11_30_000001_create_reporters_table_and_link_author_ids.sql` adds the `reporters` table (`id`, `name`).

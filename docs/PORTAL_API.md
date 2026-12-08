@@ -27,6 +27,15 @@ metadata in `meta.reporter`. Reporter-specific values take precedence; blank fie
 Use `banner_logo_url` as the background/placeholder for lazy-loaded news images; the Portal News Management
 thumbnails use it automatically while their images load.
 
+## Advertisements
+
+`GET /api/v1/ads?page=HOM&position=top_banner` returns active ads for one page placement whose start/end
+dates include the portal's current date. Page codes and positions are configured in Portal Ad Management.
+For category-page ads, pass `category_id` to include global ads and ads targeted to that category; without
+it, only global category-page ads are returned. The endpoint returns the creative URL, title, click-through
+URL, and legacy size code. It uses the same `X-API-Token` or `Authorization: Bearer` portal token as other
+`/api/v1` endpoints.
+
 ## Any table / the whole database (token in the URL)
 | URL | Returns |
 | --- | --- |
