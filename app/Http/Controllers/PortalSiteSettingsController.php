@@ -64,10 +64,14 @@ class PortalSiteSettingsController extends Controller
             'header_date_bn_enabled' => ['nullable', 'boolean'],
             'header_date_en_enabled' => ['nullable', 'boolean'],
             'brand_logo' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp,gif', 'max:5120'],
+            'banner_logo' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp,gif,bmp', 'max:5120'],
+            'favicon' => ['nullable', 'file', 'mimes:ico,png,jpg,jpeg,webp,gif,bmp', 'max:2048'],
             'default_meta_image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp,gif,bmp', 'max:5120'],
             'footer_logo' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp,gif', 'max:5120'],
             'footer_partner_logo' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp,gif', 'max:5120'],
             'remove_brand_logo' => ['nullable', 'boolean'],
+            'remove_banner_logo' => ['nullable', 'boolean'],
+            'remove_favicon' => ['nullable', 'boolean'],
             'remove_default_meta_image' => ['nullable', 'boolean'],
             'remove_footer_logo' => ['nullable', 'boolean'],
             'remove_footer_partner_logo' => ['nullable', 'boolean'],
@@ -88,6 +92,8 @@ class PortalSiteSettingsController extends Controller
 
         $files = [
             'brand_logo' => 'brand_logo_path',
+            'banner_logo' => 'banner_logo_path',
+            'favicon' => 'favicon_path',
             'default_meta_image' => 'default_meta_image_path',
             'footer_logo' => 'footer_logo_path',
             'footer_partner_logo' => 'footer_partner_logo_path',

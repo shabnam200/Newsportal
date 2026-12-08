@@ -1,5 +1,5 @@
 <script setup>
-import { onMounted } from 'vue'
+import { onMounted, watch } from 'vue'
 import { useForm, usePage } from '@inertiajs/vue3'
 
 const props = defineProps({ settings: { type: Object, required: true }, saveUrl: { type: String, required: true } })
@@ -7,10 +7,14 @@ const page = usePage()
 const form = useForm({
   ...props.settings,
   brand_logo: null,
+  banner_logo: null,
+  favicon: null,
   default_meta_image: null,
   footer_logo: null,
   footer_partner_logo: null,
   remove_brand_logo: false,
+  remove_banner_logo: false,
+  remove_favicon: false,
   remove_default_meta_image: false,
   remove_footer_logo: false,
   remove_footer_partner_logo: false,
@@ -21,6 +25,11 @@ const form = useForm({
 function imageUrl(path) {
   return path ? `${window.portalAssetBase}/${String(path).replace(/^\/+/, '')}` : ''
 }
+
+watch(() => props.settings.favicon_path, (path) => {
+  const link = document.querySelector('link[data-portal-favicon]')
+  if (link) link.href = path ? imageUrl(path) : link.dataset.defaultHref
+}, { immediate: true })
 
 function save() {
   form.post(props.saveUrl, { forceFormData: true, preserveScroll: true })
@@ -47,7 +56,9 @@ onMounted(() => {
         <div class="col-md-6"><label class="form-label">Portal name <span class="text-danger">*</span></label><input v-model="form.portal_name" class="form-control" maxlength="50" required><div v-if="form.errors.portal_name" class="invalid-feedback d-block">{{ form.errors.portal_name }}</div></div>
         <div class="col-md-6"><label class="form-label">Website URL</label><input v-model="form.portal_link" class="form-control" maxlength="250" placeholder="https://example.com"></div>
         <div class="col-md-6"><label class="form-label">Logo description (alt text)</label><input v-model="form.brand_logo_alt" class="form-control" maxlength="150"></div>
-        <div class="col-md-6"><label class="form-label">Header logo</label><input class="form-control" type="file" accept="image/jpeg,image/png,image/webp,image/gif" @input="form.brand_logo = $event.target.files[0] || null; form.remove_brand_logo = false"><img v-if="settings.brand_logo_path && !form.remove_brand_logo && !form.brand_logo" :src="imageUrl(settings.brand_logo_path)" class="site-logo-preview mt-2" alt="Current header logo"><div v-if="settings.brand_logo_path" class="form-check mt-2"><input id="remove-brand-logo" v-model="form.remove_brand_logo" class="form-check-input" type="checkbox"><label class="form-check-label" for="remove-brand-logo">Remove current logo</label></div><div v-if="form.errors.brand_logo" class="invalid-feedback d-block">{{ form.errors.brand_logo }}</div></div>
+        <div class="col-md-6"><label class="form-label">Logo</label><input class="form-control" type="file" accept="image/jpeg,image/png,image/webp,image/gif" @input="form.brand_logo = $event.target.files[0] || null; form.remove_brand_logo = false"><img v-if="settings.brand_logo_path && !form.remove_brand_logo && !form.brand_logo" :src="imageUrl(settings.brand_logo_path)" class="site-logo-preview mt-2" alt="Current logo"><div v-if="settings.brand_logo_path" class="form-check mt-2"><input id="remove-brand-logo" v-model="form.remove_brand_logo" class="form-check-input" type="checkbox"><label class="form-check-label" for="remove-brand-logo">Remove current logo</label></div><div v-if="form.errors.brand_logo" class="invalid-feedback d-block">{{ form.errors.brand_logo }}</div></div>
+        <div class="col-md-6"><label class="form-label">Banner logo</label><input class="form-control" type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/bmp" @input="form.banner_logo = $event.target.files[0] || null; form.remove_banner_logo = false"><img v-if="settings.banner_logo_path && !form.remove_banner_logo && !form.banner_logo" :src="imageUrl(settings.banner_logo_path)" class="site-logo-preview mt-2" alt="Current banner logo"><div v-if="settings.banner_logo_path" class="form-check mt-2"><input id="remove-banner-logo" v-model="form.remove_banner_logo" class="form-check-input" type="checkbox"><label class="form-check-label" for="remove-banner-logo">Remove current banner logo</label></div><div v-if="form.errors.banner_logo" class="invalid-feedback d-block">{{ form.errors.banner_logo }}</div><div class="form-text">Shown as a placeholder while lazy-loaded news images load.</div></div>
+        <div class="col-md-6"><label class="form-label">Favicon</label><input class="form-control" type="file" accept=".ico,image/png,image/jpeg,image/webp,image/gif,image/bmp" @input="form.favicon = $event.target.files[0] || null; form.remove_favicon = false"><img v-if="settings.favicon_path && !form.remove_favicon && !form.favicon" :src="imageUrl(settings.favicon_path)" class="site-favicon-preview mt-2" alt="Current favicon"><div v-if="settings.favicon_path" class="form-check mt-2"><input id="remove-favicon" v-model="form.remove_favicon" class="form-check-input" type="checkbox"><label class="form-check-label" for="remove-favicon">Remove current favicon</label></div><div v-if="form.errors.favicon" class="invalid-feedback d-block">{{ form.errors.favicon }}</div></div>
         <div class="col-md-6"><label class="form-label">Header slogan (Bangla)</label><input v-model="form.header_tagline_bn" class="form-control" maxlength="255"></div>
         <div class="col-md-6"><label class="form-label">Header slogan (English)</label><input v-model="form.header_tagline_en" class="form-control" maxlength="255"></div>
         <div class="col-12"><div class="form-label mb-2">Show date in header</div><div class="d-flex flex-wrap gap-4"><div class="form-check"><input id="show-date-bn" v-model="form.header_date_bn_enabled" class="form-check-input" type="checkbox"><label class="form-check-label" for="show-date-bn">Bangla date</label></div><div class="form-check"><input id="show-date-en" v-model="form.header_date_en_enabled" class="form-check-input" type="checkbox"><label class="form-check-label" for="show-date-en">English date</label></div></div></div>
@@ -103,4 +114,5 @@ onMounted(() => {
 .site-settings-module .row.g-3 { --bs-gutter-y: .6rem; }
 .site-settings-module .form-label { margin-bottom: .3rem; }
 .site-logo-preview { display: block; max-width: 13rem; max-height: 6rem; object-fit: contain; border: 1px solid var(--phoenix-border-color); border-radius: .375rem; padding: .4rem; }
+.site-favicon-preview { display: block; width: 3rem; height: 3rem; object-fit: contain; border: 1px solid var(--phoenix-border-color); border-radius: .375rem; padding: .25rem; }
 </style>

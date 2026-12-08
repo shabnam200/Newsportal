@@ -17,6 +17,7 @@ class NewsManagementController extends Controller
     public function index(Request $request, SubscriptionService $subs, PortalBillingController $billing)
     {
         $db = DB::connection('tenant');
+        $bannerLogoPath = $db->table('app_config')->where('id', 1)->value('banner_logo_path');
         $q = trim((string) $request->query('q', ''));
         $status = $request->query('status', '');
         $cover = $db->table('news_image_info')->select('news_id')->selectRaw('MIN(img_path) AS img_path')
@@ -56,6 +57,7 @@ class NewsManagementController extends Controller
 
         return Inertia::render('Portal/NewsManagement', [
             'news' => $news,
+            'bannerLogoUrl' => $bannerLogoPath ? $this->thumbnailUrl((string) $bannerLogoPath) : null,
             'filters' => ['q' => $q, 'status' => $status],
             'statusOptions' => config('news.status'),
             'createUrl' => route('news.create'),

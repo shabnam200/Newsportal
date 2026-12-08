@@ -43,7 +43,7 @@ class TenantDataController extends Controller
         $settings = DB::connection('tenant')->table('app_config')->where('id', 1)->first([
             'portal_name', 'portal_link', 'web_title', 'web_keyword', 'web_description',
             'default_meta_image_path',
-            'brand_logo_path', 'brand_logo_alt', 'header_tagline_bn', 'header_tagline_en',
+            'brand_logo_path', 'banner_logo_path', 'favicon_path', 'brand_logo_alt', 'header_tagline_bn', 'header_tagline_en',
             'header_date_bn_enabled', 'header_date_en_enabled',
             'portal_fb_link', 'portal_tw_link', 'portal_yt_link', 'portal_ig_link',
             'portal_linkedin_link', 'portal_tiktok_link', 'footer_logo_path',
@@ -56,11 +56,13 @@ class TenantDataController extends Controller
 
         if (!$settings) return $this->notFound('Portal settings were not found.');
 
-        foreach (['default_meta_image_path', 'brand_logo_path', 'footer_logo_path', 'footer_partner_logo_path'] as $field) {
+        foreach (['default_meta_image_path', 'brand_logo_path', 'banner_logo_path', 'favicon_path', 'footer_logo_path', 'footer_partner_logo_path'] as $field) {
             $settings->{$field . '_url'} = $settings->{$field}
                 ? url('/' . ltrim($settings->{$field}, '/\\'))
                 : null;
         }
+        $settings->banner_logo_url = $settings->banner_logo_path_url;
+        $settings->favicon_url = $settings->favicon_path_url;
 
         return $this->json(['data' => $settings]);
     }

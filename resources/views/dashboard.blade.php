@@ -6,7 +6,7 @@
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>Phoenix Project Management</title>
     <link rel="apple-touch-icon" sizes="180x180" href="{{ url('media/assets/img/favicons/apple-touch-icon.png?size=180') }}">
-    <link rel="icon" type="image/png" sizes="32x32" href="{{ url('media/assets/img/favicons/favicon-32x32.png?size=32') }}">
+    <link rel="icon" data-portal-favicon data-default-href="{{ url('media/assets/img/favicons/favicon-32x32.png?size=32') }}" href="{{ $portalFaviconUrl ?? url('media/assets/img/favicons/favicon-32x32.png?size=32') }}">
     {{-- Show a light shell (sidebar + header + content blocks) at once and reveal the real page in one go,
          instead of content first and the sidebar / header popping in later. --}}
     <script>

@@ -7,6 +7,7 @@ const props = defineProps({
   news: { type: Object, required: true },
   filters: { type: Object, required: true },
   statusOptions: { type: Object, required: true },
+  bannerLogoUrl: { type: String, default: null },
   createUrl: { type: String, required: true },
   managementUrl: { type: String, required: true },
 })
@@ -14,6 +15,12 @@ const props = defineProps({
 const page = usePage()
 const searchQuery = ref(props.filters.q || '')
 const searchStatus = ref(props.filters.status ?? '')
+const thumbnailPlaceholderStyle = props.bannerLogoUrl ? {
+  backgroundImage: `url("${props.bannerLogoUrl}")`,
+  backgroundPosition: 'center',
+  backgroundRepeat: 'no-repeat',
+  backgroundSize: 'contain',
+} : {}
 
 // The Phoenix shell (sidebar / navbar) is drawn by the dashboard view; move this page into its .content area.
 onMounted(() => {
@@ -43,6 +50,10 @@ function thumbnailError(event, item) {
   if (item.cover_original_url && image.src !== item.cover_original_url) {
     image.src = item.cover_original_url
   }
+}
+
+function thumbnailLoaded(event) {
+  event.currentTarget.style.backgroundImage = 'none'
 }
 
 function search() {
@@ -109,7 +120,7 @@ const hasFilters = () => Boolean(props.filters.q) || (props.filters.status !== '
             <tr v-for="item in news.data" :key="item.news_id">
               <td class="news-cell ps-3">
                 <div class="d-flex align-items-center gap-3">
-                  <img v-if="item.cover_url" class="news-cover-thumb" :src="item.cover_url" alt="" loading="lazy" decoding="async" @error="thumbnailError($event, item)">
+                  <img v-if="item.cover_url" class="news-cover-thumb" :style="thumbnailPlaceholderStyle" :src="item.cover_url" alt="" loading="lazy" decoding="async" @load="thumbnailLoaded" @error="thumbnailError($event, item)">
                   <div v-else class="news-cover-thumb news-cover-empty"><Icon name="file" :size="18" /></div>
                   <div class="news-title-wrap">
                     <a class="fw-bold fs-8 news-title-link" :href="item.frontend_url">{{ item.news_headline }}</a>

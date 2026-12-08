@@ -41,6 +41,9 @@ after deploying.
 `2026_12_08_000007_add_reporter_metadata.sql` adds optional profile metadata to each reporter. Reporter API
 responses use these values first and fall back to the portal defaults. Run `php artisan tenants:migrate`.
 
+`2026_12_08_000008_add_banner_logo_and_favicon_to_app_config.sql` adds portal-specific banner-logo and favicon
+paths. The banner logo is available as a placeholder for lazy-loaded news images. Run `php artisan tenants:migrate`.
+
 ## Reporters
 
 `2026_11_30_000001_create_reporters_table_and_link_author_ids.sql` adds the `reporters` table (`id`, `name`).

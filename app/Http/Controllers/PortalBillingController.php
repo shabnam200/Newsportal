@@ -11,6 +11,7 @@ use App\Models\PurchaseRequest;
 use App\Services\SubscriptionService;
 use App\Services\TenantManager;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 
 /**
@@ -43,6 +44,7 @@ class PortalBillingController extends Controller
             'billing' => $this->panel($portal, $subs),
             'activeSupportSession' => $activeSupportSession,
             'inertiaPage' => true,
+            'portalFaviconUrl' => $this->portalFaviconUrl(),
         ];
     }
 
@@ -64,6 +66,7 @@ class PortalBillingController extends Controller
             'adminSupportSession' => $supportSession,
             'activeSupportSession' => null,
             'inertiaPage' => true,
+            'portalFaviconUrl' => $this->portalFaviconUrl(),
         ];
 
         return Inertia::render('Portal/DashboardHost', ['mode' => 'admin-support'])
@@ -243,5 +246,12 @@ class PortalBillingController extends Controller
             'pendingPurchase' => $portal->purchaseRequests()->with('package')->where('status', 'pending')->latest()->first(),
             'lastPurchase' => $portal->purchaseRequests()->with('package')->where('status', '!=', 'pending')->latest('decided_at')->first(),
         ];
+    }
+
+    private function portalFaviconUrl(): ?string
+    {
+        $path = DB::connection('tenant')->table('app_config')->where('id', 1)->value('favicon_path');
+
+        return $path ? url('/' . ltrim($path, '/\\')) : null;
     }
 }
