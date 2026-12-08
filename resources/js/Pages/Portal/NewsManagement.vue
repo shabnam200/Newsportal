@@ -38,6 +38,13 @@ function statusTone(status) {
   return ({ 0: 'secondary', 1: 'success', 2: 'primary', 3: 'danger', 5: 'info', 6: 'warning', 7: 'secondary' })[Number(status)] || 'secondary'
 }
 
+function thumbnailError(event, item) {
+  const image = event.currentTarget
+  if (item.cover_original_url && image.src !== item.cover_original_url) {
+    image.src = item.cover_original_url
+  }
+}
+
 function search() {
   router.get(props.managementUrl, { q: searchQuery.value, status: searchStatus.value }, {
     preserveState: true,
@@ -102,7 +109,7 @@ const hasFilters = () => Boolean(props.filters.q) || (props.filters.status !== '
             <tr v-for="item in news.data" :key="item.news_id">
               <td class="news-cell ps-3">
                 <div class="d-flex align-items-center gap-3">
-                  <img v-if="item.cover_url" class="news-cover-thumb" :src="item.cover_url" alt="" loading="lazy">
+                  <img v-if="item.cover_url" class="news-cover-thumb" :src="item.cover_url" alt="" loading="lazy" decoding="async" @error="thumbnailError($event, item)">
                   <div v-else class="news-cover-thumb news-cover-empty"><Icon name="file" :size="18" /></div>
                   <div class="news-title-wrap">
                     <a class="fw-bold fs-8 news-title-link" :href="item.frontend_url">{{ item.news_headline }}</a>

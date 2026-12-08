@@ -46,7 +46,8 @@ class NewsManagementController extends Controller
             $item->frontend_url = $frontendUrl . '/news?' . http_build_query(['id' => $item->news_id]);
             $item->edit_url = route('news.edit', $item->news_id);
             $item->delete_url = route('news.destroy', $item->news_id);
-            $item->cover_url = $item->cover_path ? $this->mediaUrl($item->cover_path) : null;
+            $item->cover_url = $item->cover_path ? $this->thumbnailUrl($item->cover_path) : null;
+            $item->cover_original_url = $item->cover_path ? $this->mediaUrl($item->cover_path) : null;
             $item->status_label = config('news.status')[(int) $item->news_status] ?? 'Unknown';
             $item->published_at = trim((string) $item->news_pub_date . ' ' . substr((string) $item->news_pub_time, 0, 5));
 
@@ -409,6 +410,15 @@ class NewsManagementController extends Controller
     private function mediaUrl(string $path): string
     {
         return preg_match('~^https?://~i', $path) ? $path : url('/' . ltrim($path, '/\\'));
+    }
+
+    private function thumbnailUrl(string $path): string
+    {
+        if (preg_match('~^https?://~i', $path)) {
+            return $path;
+        }
+
+        return route('media.show', ['path' => ltrim($path, '/\\')]) . '?size=112';
     }
 
     private function sanitizeHtml(string $html): string
