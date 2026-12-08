@@ -6,6 +6,7 @@ use App\Services\SubscriptionService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
 
@@ -28,6 +29,10 @@ class PortalSiteSettingsController extends Controller
         'portal_tiktok_link' => ['nullable', 'url:http,https', 'max:250'],
         'footer_tagline_bn' => ['nullable', 'string', 'max:5000'],
         'footer_tagline_en' => ['nullable', 'string', 'max:5000'],
+        'footer_social_heading' => ['nullable', 'string', 'max:100'],
+        'footer_apps_heading' => ['nullable', 'string', 'max:100'],
+        'footer_google_play_url' => ['nullable', 'url:http,https', 'max:500'],
+        'footer_app_store_url' => ['nullable', 'url:http,https', 'max:500'],
         'registration_no' => ['nullable', 'string', 'max:100'],
         'editor_info_bn' => ['nullable', 'string', 'max:5000'],
         'editor_info_en' => ['nullable', 'string', 'max:5000'],
@@ -47,10 +52,18 @@ class PortalSiteSettingsController extends Controller
 
     public function edit(Request $request, SubscriptionService $subs, PortalBillingController $billing)
     {
-        $settings = DB::connection('tenant')->table('app_config')->where('id', 1)->first();
+        $settings = (array) DB::connection('tenant')->table('app_config')->where('id', 1)->first();
+        foreach ([
+            'footer_sites_json' => 'footer_sites',
+            'footer_legal_links_json' => 'footer_legal_links',
+        ] as $column => $field) {
+            $decoded = json_decode((string) ($settings[$column] ?? '[]'), true, 512, JSON_THROW_ON_ERROR);
+            $settings[$field] = is_array($decoded) ? $decoded : [];
+            unset($settings[$column]);
+        }
 
         return Inertia::render('Portal/SiteSettings', [
-            'settings' => (array) $settings,
+            'settings' => $settings,
             'saveUrl' => route('site-settings.update'),
         ])->rootView('dashboard')->withViewData([
             ...$billing->dashboardViewData($request, $subs),
@@ -60,9 +73,17 @@ class PortalSiteSettingsController extends Controller
 
     public function update(Request $request)
     {
-        $data = $request->validate(self::TEXT_FIELDS + [
+        $validator = Validator::make($request->all(), self::TEXT_FIELDS + [
             'header_date_bn_enabled' => ['nullable', 'boolean'],
             'header_date_en_enabled' => ['nullable', 'boolean'],
+            'footer_sites' => ['nullable', 'array', 'max:30'],
+            'footer_sites.*' => ['array:label,url'],
+            'footer_sites.*.label' => ['nullable', 'string', 'max:150'],
+            'footer_sites.*.url' => ['nullable', 'url:http,https', 'max:500'],
+            'footer_legal_links' => ['nullable', 'array', 'max:12'],
+            'footer_legal_links.*' => ['array:label,url'],
+            'footer_legal_links.*.label' => ['nullable', 'string', 'max:150'],
+            'footer_legal_links.*.url' => ['nullable', 'url:http,https', 'max:500'],
             'brand_logo' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp,gif', 'max:5120'],
             'banner_logo' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp,gif,bmp', 'max:5120'],
             'favicon' => ['nullable', 'file', 'mimes:ico,png,jpg,jpeg,webp,gif,bmp', 'max:2048'],
@@ -76,6 +97,22 @@ class PortalSiteSettingsController extends Controller
             'remove_footer_logo' => ['nullable', 'boolean'],
             'remove_footer_partner_logo' => ['nullable', 'boolean'],
         ]);
+        $validator->after(function ($validator) use ($request) {
+            foreach (['footer_sites', 'footer_legal_links'] as $field) {
+                $items = $request->input($field, []);
+                if (!is_array($items)) continue;
+                foreach ($items as $index => $item) {
+                    if (!is_array($item)) continue;
+                    $hasLabel = trim((string) ($item['label'] ?? '')) !== '';
+                    $hasUrl = trim((string) ($item['url'] ?? '')) !== '';
+                    if ($hasLabel === $hasUrl) continue;
+
+                    $missingField = $field . '.' . $index . '.' . ($hasLabel ? 'url' : 'label');
+                    $validator->errors()->add($missingField, 'Enter both the label and URL for each footer link.');
+                }
+            }
+        });
+        $data = $validator->validate();
 
         $db = DB::connection('tenant');
         $current = $db->table('app_config')->where('id', 1)->first();
@@ -89,6 +126,18 @@ class PortalSiteSettingsController extends Controller
         }
         $updates['header_date_bn_enabled'] = $request->boolean('header_date_bn_enabled') ? 1 : 0;
         $updates['header_date_en_enabled'] = $request->boolean('header_date_en_enabled') ? 1 : 0;
+        foreach ([
+            'footer_sites' => 'footer_sites_json',
+            'footer_legal_links' => 'footer_legal_links_json',
+        ] as $input => $column) {
+            $links = [];
+            foreach ($data[$input] ?? [] as $item) {
+                $label = trim((string) ($item['label'] ?? ''));
+                $url = trim((string) ($item['url'] ?? ''));
+                if ($label !== '' && $url !== '') $links[] = ['label' => $label, 'url' => $url];
+            }
+            $updates[$column] = json_encode($links, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+        }
 
         $files = [
             'brand_logo' => 'brand_logo_path',

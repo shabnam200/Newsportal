@@ -4,8 +4,14 @@ import { useForm, usePage } from '@inertiajs/vue3'
 
 const props = defineProps({ settings: { type: Object, required: true }, saveUrl: { type: String, required: true } })
 const page = usePage()
+const footerRows = (rows, initialCount) => {
+  if (Array.isArray(rows) && rows.length) return rows.map((row) => ({ label: row?.label || '', url: row?.url || '' }))
+  return Array.from({ length: initialCount }, () => ({ label: '', url: '' }))
+}
 const form = useForm({
   ...props.settings,
+  footer_sites: footerRows(props.settings.footer_sites, 10),
+  footer_legal_links: footerRows(props.settings.footer_legal_links, 6),
   brand_logo: null,
   banner_logo: null,
   favicon: null,
@@ -24,6 +30,22 @@ const form = useForm({
 
 function imageUrl(path) {
   return path ? `${window.portalAssetBase}/${String(path).replace(/^\/+/, '')}` : ''
+}
+
+function addFooterSite() {
+  form.footer_sites.push({ label: '', url: '' })
+}
+
+function removeFooterSite(index) {
+  form.footer_sites.splice(index, 1)
+}
+
+function addFooterLegalLink() {
+  form.footer_legal_links.push({ label: '', url: '' })
+}
+
+function removeFooterLegalLink(index) {
+  form.footer_legal_links.splice(index, 1)
 }
 
 watch(() => props.settings.favicon_path, (path) => {
@@ -88,6 +110,28 @@ onMounted(() => {
         <div class="col-md-6"><label class="form-label">Footer introduction (English)</label><textarea v-model="form.footer_tagline_en" class="form-control" rows="3" maxlength="5000"></textarea></div>
         <div class="col-md-6"><label class="form-label">Editor / team information (Bangla)</label><textarea v-model="form.editor_info_bn" class="form-control" rows="3" maxlength="5000" placeholder="সম্পাদক, উপ-সম্পাদক ইত্যাদি"></textarea></div>
         <div class="col-md-6"><label class="form-label">Editor / team information (English)</label><textarea v-model="form.editor_info_en" class="form-control" rows="3" maxlength="5000"></textarea></div>
+        <div class="col-md-6"><label class="form-label">Social section heading</label><input v-model="form.footer_social_heading" class="form-control" maxlength="100" placeholder="অনুসরণ করুন"></div>
+        <div class="col-md-6"><label class="form-label">App download heading</label><input v-model="form.footer_apps_heading" class="form-control" maxlength="100" placeholder="মোবাইল অ্যাপস ডাউনলোড করুন"></div>
+        <div class="col-md-6"><label class="form-label">Google Play URL</label><input v-model="form.footer_google_play_url" class="form-control" type="url" placeholder="https://play.google.com/store/apps/…"></div>
+        <div class="col-md-6"><label class="form-label">App Store URL</label><input v-model="form.footer_app_store_url" class="form-control" type="url" placeholder="https://apps.apple.com/app/…"></div>
+        <div class="col-12"><hr class="my-2"><h5 class="mb-1">Related websites</h5><p class="form-text mb-0">These replace the older Family and Partner links when configured. Add or remove rows as needed.</p></div>
+        <div v-for="(item, index) in form.footer_sites" :key="`footer-site-${index}`" class="col-12">
+          <div class="row g-2 align-items-start">
+            <div class="col-md-5"><label class="form-label">Website name</label><input v-model="item.label" class="form-control" maxlength="150" :aria-label="`Related website ${index + 1} name`"><div v-if="form.errors['footer_sites.' + index + '.label']" class="invalid-feedback d-block">{{ form.errors['footer_sites.' + index + '.label'] }}</div></div>
+            <div class="col-md-5"><label class="form-label">Website URL</label><input v-model="item.url" class="form-control" type="url" maxlength="500" :aria-label="`Related website ${index + 1} URL`"><div v-if="form.errors['footer_sites.' + index + '.url']" class="invalid-feedback d-block">{{ form.errors['footer_sites.' + index + '.url'] }}</div></div>
+            <div class="col-md-2 d-flex align-items-end"><button class="btn btn-outline-danger mt-md-4" type="button" @click="removeFooterSite(index)">Remove</button></div>
+          </div>
+        </div>
+        <div class="col-12"><button class="btn btn-outline-primary btn-sm" type="button" @click="addFooterSite">Add related website</button></div>
+        <div class="col-12"><hr class="my-2"><h5 class="mb-1">Footer legal links</h5><p class="form-text mb-0">When configured, these replace the legacy privacy, email, contact, and address links.</p></div>
+        <div v-for="(item, index) in form.footer_legal_links" :key="`footer-legal-${index}`" class="col-12">
+          <div class="row g-2 align-items-start">
+            <div class="col-md-5"><label class="form-label">Link label</label><input v-model="item.label" class="form-control" maxlength="150" :aria-label="`Footer legal link ${index + 1} label`"><div v-if="form.errors['footer_legal_links.' + index + '.label']" class="invalid-feedback d-block">{{ form.errors['footer_legal_links.' + index + '.label'] }}</div></div>
+            <div class="col-md-5"><label class="form-label">Link URL</label><input v-model="item.url" class="form-control" type="url" maxlength="500" :aria-label="`Footer legal link ${index + 1} URL`"><div v-if="form.errors['footer_legal_links.' + index + '.url']" class="invalid-feedback d-block">{{ form.errors['footer_legal_links.' + index + '.url'] }}</div></div>
+            <div class="col-md-2 d-flex align-items-end"><button class="btn btn-outline-danger mt-md-4" type="button" @click="removeFooterLegalLink(index)">Remove</button></div>
+          </div>
+        </div>
+        <div class="col-12"><button class="btn btn-outline-primary btn-sm" type="button" @click="addFooterLegalLink">Add legal link</button></div>
         <div class="col-md-6"><label class="form-label">Public email</label><input v-model="form.email" class="form-control" type="email" maxlength="100"></div>
         <div class="col-md-6"><label class="form-label">Public phone number(s)</label><input v-model="form.contact" class="form-control" maxlength="100"></div>
         <div class="col-md-6"><label class="form-label">Address (Bangla)</label><textarea v-model="form.address" class="form-control" rows="2" maxlength="100"></textarea></div>
