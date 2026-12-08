@@ -38,6 +38,8 @@ Route::middleware(['portal.auth', 'portal.log'])->group(function () {
     // Category module (3-level tree in the portal's own database)
     Route::get('/categories', [CategoryController::class, 'index'])->name('categories.index');
     Route::get('/categories/data', [CategoryController::class, 'data'])->name('categories.data');
+    Route::put('/categories/reorder', [CategoryController::class, 'reorder'])->name('categories.reorder');
+    Route::post('/categories/{id}/visibility', [CategoryController::class, 'visibility'])->whereNumber('id')->name('categories.visibility');
     Route::post('/categories', [CategoryController::class, 'store'])->name('categories.store');
     Route::put('/categories/{id}', [CategoryController::class, 'update'])->whereNumber('id')->name('categories.update');
     Route::post('/categories/{id}/toggle', [CategoryController::class, 'toggle'])->whereNumber('id')->name('categories.toggle');

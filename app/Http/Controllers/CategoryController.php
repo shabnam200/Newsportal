@@ -33,6 +33,8 @@ class CategoryController extends Controller
     {
         return Inertia::render('Portal/Categories', [
             'dataUrl' => route('categories.data'),
+            'reorderUrl' => route('categories.reorder'),
+            'visibilityUrl' => url('/categories'),
             'storeUrl' => route('categories.store'),
             'updateUrl' => url('/categories'),
         ])
@@ -43,17 +45,74 @@ class CategoryController extends Controller
     public function data(): JsonResponse
     {
         $rows = $this->db()->table('categories')
-            ->orderBy('level')->orderBy('name')
-            ->get(['id', 'parent_id', 'level', 'title', 'name', 'en_name', 'key_name', 'keywords', 'description', 'image_path', 'status'])
+            ->orderBy('level')->orderBy('parent_id')->orderBy('sort_order')->orderBy('id')
+            ->get(['id', 'parent_id', 'level', 'sort_order', 'title', 'name', 'en_name', 'key_name', 'keywords', 'description', 'image_path', 'meta_title', 'meta_description', 'meta_keywords', 'meta_image_path', 'status', 'header_visibility', 'footer_visibility'])
             ->map(function ($row) {
                 $row->image_url = $row->image_path
                     ? url('/image/' . ltrim($row->image_path, '/\\')) . '?size=500'
+                    : null;
+                $row->meta_image_url = $row->meta_image_path
+                    ? url('/image/' . ltrim($row->meta_image_path, '/\\')) . '?size=1200'
                     : null;
 
                 return $row;
             });
 
         return response()->json(['data' => $rows]);
+    }
+
+    /** Persist a complete sibling order without changing category hierarchy. */
+    public function reorder(Request $request): JsonResponse
+    {
+        $validator = Validator::make($request->all(), [
+            'parent_id' => ['nullable', 'integer', 'min:1'],
+            'ids' => ['required', 'array', 'min:1'],
+            'ids.*' => ['required', 'integer', 'min:1', 'distinct'],
+        ]);
+        $data = $validator->validate();
+        $parentId = isset($data['parent_id']) ? (int) $data['parent_id'] : null;
+        $db = $this->db();
+        if ($parentId !== null && !$db->table('categories')->where('id', $parentId)->exists()) {
+            return $this->invalid('parent_id', 'The selected parent does not exist.');
+        }
+
+        $siblings = $db->table('categories')->where(function ($query) use ($parentId) {
+            $parentId === null ? $query->whereNull('parent_id') : $query->where('parent_id', $parentId);
+        })->orderBy('id')->pluck('id')->map(fn ($id) => (int) $id)->all();
+        $ids = array_map('intval', $data['ids']);
+        sort($siblings);
+        $submitted = $ids;
+        sort($submitted);
+        if ($siblings !== $submitted) {
+            return $this->invalid('ids', 'The category order is out of date. Reload and try again.');
+        }
+
+        $db->transaction(function () use ($db, $ids) {
+            foreach ($ids as $position => $id) {
+                $db->table('categories')->where('id', $id)->update(['sort_order' => $position + 1]);
+            }
+        });
+
+        return response()->json(['message' => 'Category order saved.']);
+    }
+
+    public function visibility(Request $request, int $id): JsonResponse
+    {
+        $row = $this->db()->table('categories')->where('id', $id)->first(['id']);
+        if (!$row) {
+            return response()->json(['message' => 'Category not found.'], 404);
+        }
+
+        $data = Validator::make($request->all(), [
+            'location' => ['required', 'in:header,footer'],
+            'visible' => ['required', 'boolean'],
+        ])->validate();
+        $column = $data['location'] . '_visibility';
+        $this->db()->table('categories')->where('id', $id)->update([
+            $column => $request->boolean('visible') ? 1 : 0,
+        ]);
+
+        return response()->json(['message' => ucfirst($data['location']) . ' visibility updated.']);
     }
 
     public function store(Request $request): JsonResponse
@@ -79,15 +138,24 @@ class CategoryController extends Controller
         }
 
         $portalId = $this->portalId($request);
-        $imagePath = $this->storeImage($request, $portalId);
+        $imagePath = null;
+        $metaImagePath = null;
         try {
+            $imagePath = $this->storeImage($request, $portalId);
+            $metaImagePath = $this->storeImage($request, $portalId, 'meta_image');
+            $position = (int) $db->table('categories')->where(function ($query) use ($data) {
+                $data['parent_id'] === null ? $query->whereNull('parent_id') : $query->where('parent_id', $data['parent_id']);
+            })->max('sort_order');
             $id = $db->table('categories')->insertGetId($data + [
                 'level' => $level,
+                'sort_order' => $position + 1,
                 'creator' => 0,
                 'image_path' => $imagePath,
+                'meta_image_path' => $metaImagePath,
             ]);
         } catch (Throwable $e) {
             $this->deleteImage($imagePath, $portalId);
+            $this->deleteImage($metaImagePath, $portalId);
             throw $e;
         }
 
@@ -136,13 +204,29 @@ class CategoryController extends Controller
         }
 
         $portalId = $this->portalId($request);
-        $imagePath = $this->storeImage($request, $portalId);
+        $imagePath = null;
+        $metaImagePath = null;
+        $clearMetaImage = $request->boolean('clear_meta_image');
 
         try {
-            $db->transaction(function () use ($db, $id, $data, $newLevel, $delta, $subtree, $imagePath) {
+            $imagePath = $this->storeImage($request, $portalId);
+            $metaImagePath = $this->storeImage($request, $portalId, 'meta_image');
+            $clearMetaImage = $clearMetaImage && $metaImagePath === null;
+            $db->transaction(function () use ($db, $id, $data, $newLevel, $delta, $subtree, $imagePath, $metaImagePath, $clearMetaImage) {
                 $updates = $data + ['level' => $newLevel];
+                $oldParent = $db->table('categories')->where('id', $id)->value('parent_id');
+                if ($data['parent_id'] !== ($oldParent === null ? null : (int) $oldParent)) {
+                    $updates['sort_order'] = (int) $db->table('categories')->where(function ($query) use ($data) {
+                        $data['parent_id'] === null ? $query->whereNull('parent_id') : $query->where('parent_id', $data['parent_id']);
+                    })->max('sort_order') + 1;
+                }
                 if ($imagePath !== null) {
                     $updates['image_path'] = $imagePath;
+                }
+                if ($metaImagePath !== null) {
+                    $updates['meta_image_path'] = $metaImagePath;
+                } elseif ($clearMetaImage) {
+                    $updates['meta_image_path'] = null;
                 }
                 $db->table('categories')->where('id', $id)->update($updates);
 
@@ -155,11 +239,15 @@ class CategoryController extends Controller
             });
         } catch (Throwable $e) {
             $this->deleteImage($imagePath, $portalId);
+            $this->deleteImage($metaImagePath, $portalId);
             throw $e;
         }
 
         if ($imagePath !== null) {
             $this->deleteImage($row->image_path, $portalId);
+        }
+        if ($metaImagePath !== null || $clearMetaImage) {
+            $this->deleteImage($row->meta_image_path, $portalId);
         }
 
         return response()->json(['message' => 'Category updated.']);
@@ -199,6 +287,7 @@ class CategoryController extends Controller
 
         $db->table('categories')->where('id', $id)->delete();
         $this->deleteImage($row->image_path, $this->portalId($request));
+        $this->deleteImage($row->meta_image_path, $this->portalId($request));
 
         return response()->json(['message' => 'Category deleted.']);
     }
@@ -216,6 +305,11 @@ class CategoryController extends Controller
             'keywords' => ['nullable', 'string', 'max:255'],
             'description' => ['nullable', 'string', 'max:255'],
             'image' => ['nullable', 'image', 'mimes:jpeg,jpg,png,webp,gif,bmp', 'max:5120'],
+            'meta_title' => ['nullable', 'string', 'max:255'],
+            'meta_description' => ['nullable', 'string', 'max:500'],
+            'meta_keywords' => ['nullable', 'string', 'max:500'],
+            'meta_image' => ['nullable', 'image', 'mimes:jpeg,jpg,png,webp,gif,bmp', 'max:5120'],
+            'clear_meta_image' => ['nullable', 'boolean'],
             'status' => ['required', 'boolean'],
         ], [
             'name.required' => 'Please enter a name.',
@@ -242,6 +336,9 @@ class CategoryController extends Controller
             'title' => $validated['title'] ?? null,
             'keywords' => $validated['keywords'] ?? null,
             'description' => $validated['description'] ?? null,
+            'meta_title' => $validated['meta_title'] ?? null,
+            'meta_description' => $validated['meta_description'] ?? null,
+            'meta_keywords' => $validated['meta_keywords'] ?? null,
             'status' => $request->boolean('status') ? 1 : 0,
         ];
     }
@@ -289,9 +386,9 @@ class CategoryController extends Controller
         return (int) $request->attributes->get('portal')->id;
     }
 
-    private function storeImage(Request $request, int $portalId): ?string
+    private function storeImage(Request $request, int $portalId, string $field = 'image'): ?string
     {
-        $image = $request->file('image');
+        $image = $request->file($field);
         if (!$image) {
             return null;
         }

@@ -42,6 +42,7 @@ class TenantDataController extends Controller
     {
         $settings = DB::connection('tenant')->table('app_config')->where('id', 1)->first([
             'portal_name', 'portal_link', 'web_title', 'web_keyword', 'web_description',
+            'default_meta_image_path',
             'brand_logo_path', 'brand_logo_alt', 'header_tagline_bn', 'header_tagline_en',
             'header_date_bn_enabled', 'header_date_en_enabled',
             'portal_fb_link', 'portal_tw_link', 'portal_yt_link', 'portal_ig_link',
@@ -55,7 +56,7 @@ class TenantDataController extends Controller
 
         if (!$settings) return $this->notFound('Portal settings were not found.');
 
-        foreach (['brand_logo_path', 'footer_logo_path', 'footer_partner_logo_path'] as $field) {
+        foreach (['default_meta_image_path', 'brand_logo_path', 'footer_logo_path', 'footer_partner_logo_path'] as $field) {
             $settings->{$field . '_url'} = $settings->{$field}
                 ? url('/' . ltrim($settings->{$field}, '/\\'))
                 : null;
@@ -72,17 +73,43 @@ class TenantDataController extends Controller
      */
     public function categories(Request $request): JsonResponse
     {
-        $query = DB::connection('tenant')->table('categories')->orderBy('level')->orderBy('name');
+        $query = DB::connection('tenant')->table('categories')->orderBy('level')->orderBy('parent_id')->orderBy('sort_order')->orderBy('id');
+        $portalSettings = DB::connection('tenant')->table('app_config')->where('id', 1)
+            ->first([
+                'default_meta_image_path',
+                'web_title', 'web_description', 'web_keyword', 'brand_logo_path',
+            ]);
 
         if (in_array($request->query('status'), ['0', '1', 0, 1], true)) {
             $query->where('status', (int) $request->query('status'));
         }
 
-        $rows = $query->get(['id', 'parent_id', 'level', 'title', 'name', 'en_name', 'key_name', 'keywords', 'description', 'image_path', 'status'])
-            ->map(function ($row) {
+        $rows = $query->get(['id', 'parent_id', 'level', 'sort_order', 'title', 'name', 'en_name', 'key_name', 'keywords', 'description', 'image_path', 'meta_title', 'meta_description', 'meta_keywords', 'meta_image_path', 'status', 'header_visibility', 'footer_visibility'])
+            ->map(function ($row) use ($portalSettings) {
                 $row->image_url = $row->image_path
                     ? url('/image/' . ltrim($row->image_path, '/\\')) . '?size=500'
                     : null;
+                $portalTitle = trim((string) ($portalSettings->web_title ?? ''));
+                $row->meta_title = trim((string) $row->meta_title) !== ''
+                    ? $row->meta_title
+                    : ($portalTitle !== '' ? $portalTitle : $row->name);
+                $portalDescription = trim((string) ($portalSettings->web_description ?? ''));
+                $portalKeywords = trim((string) ($portalSettings->web_keyword ?? ''));
+                $row->meta_description = trim((string) $row->meta_description) !== ''
+                    ? $row->meta_description
+                    : ($portalDescription !== '' ? $portalDescription : $row->description);
+                $row->meta_keywords = trim((string) $row->meta_keywords) !== ''
+                    ? $row->meta_keywords
+                    : ($portalKeywords !== '' ? $portalKeywords : $row->keywords);
+                $portalMetaImage = trim((string) ($portalSettings->default_meta_image_path ?? ''));
+                $row->meta_image_url = $row->meta_image_path
+                    ? url('/image/' . ltrim($row->meta_image_path, '/\\')) . '?size=1200'
+                    : ($portalMetaImage !== ''
+                        ? url('/image/' . ltrim($portalMetaImage, '/\\')) . '?size=1200'
+                        : (!empty($portalSettings->brand_logo_path)
+                            ? url('/' . ltrim($portalSettings->brand_logo_path, '/\\'))
+                            : $row->image_url));
+                unset($row->meta_image_path);
 
                 return $row;
             })->all();

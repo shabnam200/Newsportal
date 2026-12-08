@@ -12,7 +12,16 @@
 GET http://localhost:8000/api/get_categories/{token}
 ```
 Returns the portal's categories as a tree (`children` inside each category). Options: `?flat=1` (plain list), `?status=1` (active only).
+Category `meta_title`, `meta_description`, and `meta_keywords` use the category's own value first, then the
+portal's SEO title, description, or keywords from Portal Info. `meta_image_url` uses the category meta image,
+then the portal default meta image, header logo, and category image.
 Note: a token in the URL is stored in server/proxy access logs; prefer the header form below for anything public.
+
+`GET /api/v1/news/{newsId}` includes `seo_title`, `seo_keyword`, `seo_description`, and `seo_image_url`.
+Each uses the news-specific SEO value when set, then falls back to the portal defaults from Portal Info.
+The response's `reporters` array also includes each reporter's resolved `meta_title`, `meta_description`,
+`meta_keywords`, and `meta_image_url`. `GET /api/v1/reporters/{reporterId}/news` includes the same resolved
+metadata in `meta.reporter`. Reporter-specific values take precedence; blank fields use Portal Info defaults.
 
 ## Any table / the whole database (token in the URL)
 | URL | Returns |

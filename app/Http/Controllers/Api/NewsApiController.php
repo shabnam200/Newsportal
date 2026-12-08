@@ -63,7 +63,8 @@ class NewsApiController extends Controller
     public function byReporter(Request $request, int $reporterId): JsonResponse
     {
         $db = DB::connection('tenant');
-        $reporter = $db->table('reporters')->where('id', $reporterId)->first(['id', 'name']);
+        $reporter = $db->table('reporters')->where('id', $reporterId)
+            ->first(['id', 'name', 'meta_title', 'meta_description', 'meta_keywords', 'meta_image_path']);
         if (!$reporter) return $this->notFound('Reporter was not found.');
 
         return $this->listing($request, reporterId: $reporterId, reporter: $reporter);
@@ -87,21 +88,36 @@ class NewsApiController extends Controller
             ->join('reporters as r', DB::raw('r.id'), '=', DB::raw('CAST(w.author_ids AS UNSIGNED)'))
             ->where('w.news_id', $newsId)->where('w.writer_type', 1)
             ->whereRaw("w.author_ids REGEXP '^[0-9]+$'")
-            ->orderBy('w.news_writer_id')->get(['r.id', 'r.name'])
-            ->unique('id')->values()->map(fn ($reporter) => [
-                'id' => (int) $reporter->id,
-                'name' => $reporter->name,
-                'news_url' => url('/api/v1/reporters/' . $reporter->id . '/news'),
-            ]);
+            ->orderBy('w.news_writer_id')
+            ->get(['r.id', 'r.name', 'r.meta_title', 'r.meta_description', 'r.meta_keywords', 'r.meta_image_path'])
+            ->unique('id')->values();
 
         $info = $db->table('news_info')->where('news_id', $newsId)
             ->first(['news_slug', 'news_sub_headline', 'news_details', 'img_caption']);
         $cover = $db->table('news_image_info')->where('news_id', $newsId)->orderByDesc('is_cover')->orderBy('section_no')
             ->first(['img_path', 'caption']);
+        $seo = $db->table('news_seo_info')->where('news_id', $newsId)
+            ->first(['seo_title', 'seo_keyword', 'seo_description', 'seo_image_path']);
+        $portalMeta = $db->table('app_config')->where('id', 1)
+            ->first(['web_title', 'web_keyword', 'web_description', 'default_meta_image_path', 'brand_logo_path']);
+        $reporters = $reporters->map(fn ($reporter) => [
+            ...$this->reporterMetadata($reporter, $portalMeta),
+            'news_url' => url('/api/v1/reporters/' . $reporter->id . '/news'),
+        ]);
         $categoryId = $news->cat_child_2 ?: ($news->cat_child_1 ?: $news->cat_id);
         $category = $categoryId
             ? $db->table('categories')->where('id', $categoryId)->first(['name', 'en_name', 'title'])
             : null;
+        $seoTitle = trim((string) ($seo->seo_title ?? ''));
+        $seoKeywords = trim((string) ($seo->seo_keyword ?? ''));
+        $seoDescription = trim((string) ($seo->seo_description ?? ''));
+        $seoImagePath = trim((string) ($seo->seo_image_path ?? ''));
+        if ($seoTitle === '') $seoTitle = trim((string) ($portalMeta->web_title ?? '')) ?: $news->news_headline;
+        if ($seoKeywords === '') $seoKeywords = trim((string) ($portalMeta->web_keyword ?? ''));
+        if ($seoDescription === '') $seoDescription = trim((string) ($portalMeta->web_description ?? '')) ?: $news->news_details_brief;
+        if ($seoImagePath === '') $seoImagePath = trim((string) ($portalMeta->default_meta_image_path ?? ''));
+        if ($seoImagePath === '') $seoImagePath = trim((string) ($portalMeta->brand_logo_path ?? ''));
+        if ($seoImagePath === '') $seoImagePath = $cover->img_path ?? null;
 
         return $this->json(['data' => [
             'news_id' => $news->news_id,
@@ -123,6 +139,10 @@ class NewsApiController extends Controller
             'cover_img_url' => $this->assetUrl($cover->img_path ?? null),
             'cover_caption' => $cover->caption ?? null,
             'img_caption' => $info->img_caption ?? null,
+            'seo_title' => $seoTitle,
+            'seo_keyword' => $seoKeywords,
+            'seo_description' => $seoDescription,
+            'seo_image_url' => $this->assetUrl($seoImagePath),
         ]]);
     }
 
@@ -213,8 +233,41 @@ class NewsApiController extends Controller
 
         return $this->json([
             'data' => $rows,
-            'meta' => ['page' => $page, 'per_page' => $perPage, 'total' => $total, 'last_page' => max(1, (int) ceil($total / $perPage)), ...($reporter ? ['reporter' => ['id' => (int) $reporter->id, 'name' => $reporter->name]] : [])],
+            'meta' => [
+                'page' => $page,
+                'per_page' => $perPage,
+                'total' => $total,
+                'last_page' => max(1, (int) ceil($total / $perPage)),
+                ...($reporter ? ['reporter' => $this->reporterMetadata(
+                    $reporter,
+                    DB::connection('tenant')->table('app_config')->where('id', 1)
+                        ->first(['web_title', 'web_keyword', 'web_description', 'default_meta_image_path', 'brand_logo_path'])
+                )] : []),
+            ],
         ]);
+    }
+
+    private function reporterMetadata(object $reporter, ?object $portalMeta): array
+    {
+        $title = trim((string) ($reporter->meta_title ?? ''));
+        $description = trim((string) ($reporter->meta_description ?? ''));
+        $keywords = trim((string) ($reporter->meta_keywords ?? ''));
+        $imagePath = trim((string) ($reporter->meta_image_path ?? ''));
+
+        if ($title === '') $title = trim((string) ($portalMeta->web_title ?? ''));
+        if ($description === '') $description = trim((string) ($portalMeta->web_description ?? ''));
+        if ($keywords === '') $keywords = trim((string) ($portalMeta->web_keyword ?? ''));
+        if ($imagePath === '') $imagePath = trim((string) ($portalMeta->default_meta_image_path ?? ''));
+        if ($imagePath === '') $imagePath = trim((string) ($portalMeta->brand_logo_path ?? ''));
+
+        return [
+            'id' => (int) $reporter->id,
+            'name' => $reporter->name,
+            'meta_title' => $title,
+            'meta_description' => $description,
+            'meta_keywords' => $keywords,
+            'meta_image_url' => $this->assetUrl($imagePath),
+        ];
     }
 
     private function statusId(string $status): ?int

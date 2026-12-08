@@ -64,9 +64,11 @@ class PortalSiteSettingsController extends Controller
             'header_date_bn_enabled' => ['nullable', 'boolean'],
             'header_date_en_enabled' => ['nullable', 'boolean'],
             'brand_logo' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp,gif', 'max:5120'],
+            'default_meta_image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp,gif,bmp', 'max:5120'],
             'footer_logo' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp,gif', 'max:5120'],
             'footer_partner_logo' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp,gif', 'max:5120'],
             'remove_brand_logo' => ['nullable', 'boolean'],
+            'remove_default_meta_image' => ['nullable', 'boolean'],
             'remove_footer_logo' => ['nullable', 'boolean'],
             'remove_footer_partner_logo' => ['nullable', 'boolean'],
         ]);
@@ -86,6 +88,7 @@ class PortalSiteSettingsController extends Controller
 
         $files = [
             'brand_logo' => 'brand_logo_path',
+            'default_meta_image' => 'default_meta_image_path',
             'footer_logo' => 'footer_logo_path',
             'footer_partner_logo' => 'footer_partner_logo_path',
         ];
@@ -124,6 +127,6 @@ class PortalSiteSettingsController extends Controller
             if (str_starts_with($old, $expectedPrefix) && !str_contains($old, '..')) File::delete(public_path($old));
         }
 
-        return back()->with('success', 'Portal header and footer settings saved.');
+        return back()->with('success', 'Portal settings saved.');
     }
 }

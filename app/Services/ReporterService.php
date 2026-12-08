@@ -3,6 +3,9 @@
 namespace App\Services;
 
 use Illuminate\Database\ConnectionInterface;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Str;
 use Illuminate\Support\Collection;
 
 /**
@@ -18,11 +21,21 @@ class ReporterService
     {
     }
 
-    /** @return Collection<int, array{id:int,name:string}> */
+    /** @return Collection<int, array{id:int,name:string,meta_title:?string,meta_description:?string,meta_keywords:?string,meta_image_url:?string}> */
     public function options(): Collection
     {
-        return $this->db->table('reporters')->orderBy('name')->orderBy('id')->get(['id', 'name'])
-            ->map(fn ($r) => ['id' => (int) $r->id, 'name' => (string) $r->name])->values();
+        return $this->db->table('reporters')->orderBy('name')->orderBy('id')
+            ->get(['id', 'name', 'meta_title', 'meta_description', 'meta_keywords', 'meta_image_path'])
+            ->map(fn ($r) => [
+                'id' => (int) $r->id,
+                'name' => (string) $r->name,
+                'meta_title' => $r->meta_title,
+                'meta_description' => $r->meta_description,
+                'meta_keywords' => $r->meta_keywords,
+                'meta_image_url' => $r->meta_image_path
+                    ? url('/image/' . ltrim($r->meta_image_path, '/\\')) . '?size=1200'
+                    : null,
+            ])->values();
     }
 
     /** @return string[] new names typed in the box (comma or line separated, de-duplicated). */
@@ -98,5 +111,64 @@ class ReporterService
         }
 
         return $all;
+    }
+
+    /**
+     * Save optional profile metadata and stage image cleanup for the caller's transaction.
+     *
+     * @return array{new_path:?string,old_path:?string}
+     */
+    public function saveMetadata(int $reporterId, int $portalId, array $metadata, ?UploadedFile $image, bool $clearImage): array
+    {
+        $reporter = $this->db->table('reporters')->where('id', $reporterId)->first(['meta_image_path']);
+        if (!$reporter) {
+            throw new \RuntimeException('The selected reporter no longer exists.');
+        }
+
+        $updates = [
+            'meta_title' => trim((string) ($metadata['meta_title'] ?? '')) ?: null,
+            'meta_description' => trim((string) ($metadata['meta_description'] ?? '')) ?: null,
+            'meta_keywords' => trim((string) ($metadata['meta_keywords'] ?? '')) ?: null,
+        ];
+        $oldPath = $reporter->meta_image_path;
+        $newPath = null;
+
+        if ($image) {
+            $directory = public_path("uploads/portal-reporters/{$portalId}/{$reporterId}");
+            File::ensureDirectoryExists($directory);
+            $filename = 'meta_' . Str::random(20) . '.' . strtolower($image->guessExtension());
+            $image->move($directory, $filename);
+            $newPath = "uploads/portal-reporters/{$portalId}/{$reporterId}/{$filename}";
+            $updates['meta_image_path'] = $newPath;
+        } elseif ($clearImage) {
+            $updates['meta_image_path'] = null;
+        }
+
+        try {
+            $this->db->table('reporters')->where('id', $reporterId)->update($updates);
+        } catch (\Throwable $exception) {
+            if ($newPath) File::delete(public_path($newPath));
+            throw $exception;
+        }
+
+        return [
+            'new_path' => $newPath,
+            'old_path' => $newPath || $clearImage ? $oldPath : null,
+        ];
+    }
+
+    public function deleteMetadataImage(?string $path, int $portalId, int $reporterId): void
+    {
+        $prefix = "uploads/portal-reporters/{$portalId}/{$reporterId}/";
+        if (!$path || !str_starts_with($path, $prefix)) {
+            return;
+        }
+
+        $filename = substr($path, strlen($prefix));
+        if ($filename === '' || basename($filename) !== $filename) {
+            return;
+        }
+
+        File::delete(public_path($prefix . $filename));
     }
 }

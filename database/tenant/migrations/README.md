@@ -20,6 +20,27 @@ updated to match) and then drops the two old tables. Run `php artisan tenants:mi
 `2026_11_18_000002_add_image_path_to_categories.sql` adds the optional category image path. Run
 `php artisan tenants:migrate` after deploying so existing tenant databases can accept category images.
 
+`2026_12_08_000002_add_category_sort_order.sql` adds persisted sibling ordering for drag-and-drop in the
+category manager. Run `php artisan tenants:migrate` after deploying.
+
+`2026_12_08_000003_add_category_header_footer_visibility.sql` adds per-category header and footer visibility
+flags, defaulting to visible to preserve existing behavior. Run `php artisan tenants:migrate` after deploying.
+
+`2026_12_08_000004_add_category_meta_fields.sql` adds optional category SEO title, description, keywords, and
+image fields. The category API uses portal SEO defaults when these fields are empty, then falls back to
+category content. Run `php artisan tenants:migrate` after deploying.
+
+`2026_12_08_000005_add_default_category_meta_to_app_config.sql` adds an optional portal-wide default category
+meta image. The existing portal SEO title, description, and keywords are also used as category defaults.
+Run `php artisan tenants:migrate` after deploying.
+
+`2026_12_08_000006_add_news_seo_image_path.sql` adds an optional SEO image path to each news story. News API
+responses use the story's SEO values first, then portal metadata defaults. Run `php artisan tenants:migrate`
+after deploying.
+
+`2026_12_08_000007_add_reporter_metadata.sql` adds optional profile metadata to each reporter. Reporter API
+responses use these values first and fall back to the portal defaults. Run `php artisan tenants:migrate`.
+
 ## Reporters
 
 `2026_11_30_000001_create_reporters_table_and_link_author_ids.sql` adds the `reporters` table (`id`, `name`).
