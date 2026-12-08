@@ -28,6 +28,153 @@ class NewsApiController extends Controller
         return $this->listing($request);
     }
 
+    /** GET /api/v1/news/search */
+    public function search(Request $request): JsonResponse
+    {
+        $search = trim((string) $request->query('q', ''));
+        $date = trim((string) $request->query('date', ''));
+        $sort = (string) $request->query('sort', 'newest');
+        $page = $request->query('page', 1);
+        $perPage = $request->query('per_page', 12);
+
+        if (mb_strlen($search) > 150) return $this->error('invalid_search', 'Search text must be 150 characters or fewer.', 422);
+        if ($date !== '' && (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date) || !checkdate((int) substr($date, 5, 2), (int) substr($date, 8, 2), (int) substr($date, 0, 4)))) {
+            return $this->error('invalid_date', 'date must use YYYY-MM-DD format.', 422);
+        }
+        if (!is_numeric($page) || (int) $page < 1 || !is_numeric($perPage) || (int) $perPage < 1) {
+            return $this->error('invalid_pagination', 'per_page and page must be positive integers.', 422);
+        }
+        $page = (int) $page;
+        $perPage = min((int) $perPage, (int) config('portal_api.max_per_page', 200));
+        if (!in_array($sort, ['relevance', 'newest', 'oldest'], true)) $sort = 'newest';
+
+        $categoryId = $request->query('category_id');
+        if ($categoryId !== null && (!is_numeric($categoryId) || (int) $categoryId < 1)) {
+            return $this->error('invalid_category', 'category_id must be a positive integer.', 422);
+        }
+        $reporterId = $request->query('reporter_id');
+        if ($reporterId !== null && $reporterId !== '' && (!is_numeric($reporterId) || (int) $reporterId < 1)) {
+            return $this->error('invalid_reporter', 'reporter_id must be a positive integer.', 422);
+        }
+        $typeId = null;
+        if ($request->query('type') !== null && $request->query('type') !== '') {
+            $typeId = $this->typeId((string) $request->query('type'));
+            if ($typeId === null) return $this->error('invalid_type', 'Choose a valid news type.', 422);
+        }
+
+        $db = DB::connection('tenant');
+        $query = $db->table('news_common_info as n')->whereIn('n.news_status', self::PUBLIC_STATUSES);
+        if ($date !== '') $query->where('n.news_pub_date', $date);
+        $searchTerms = [$search];
+        $fuelAliases = ['fuel' => ['জ্বালানি', 'জ্বালানির', 'পেট্রোল', 'পেট্রল', 'ডিজেল']];
+        $normalizedSearch = mb_strtolower($search);
+        if (isset($fuelAliases[$normalizedSearch])) {
+            $searchTerms = array_merge($searchTerms, $fuelAliases[$normalizedSearch]);
+        } elseif (in_array($normalizedSearch, ['জ্বালানি', 'জ্বালানির'], true)) {
+            $searchTerms = array_merge($searchTerms, ['fuel', 'petrol', 'diesel']);
+        }
+        $searchTerms = array_values(array_unique(array_filter($searchTerms)));
+        $likes = array_map(fn ($term) => '%' . addcslashes($term, '%_\\') . '%', $searchTerms);
+        if ($search !== '') {
+            $query->where(function ($where) use ($likes) {
+                foreach ($likes as $like) {
+                    $where->orWhere('n.news_headline', 'like', $like)
+                        ->orWhere('n.news_details_brief', 'like', $like)
+                        ->orWhereExists(function ($subquery) use ($like) {
+                            $subquery->selectRaw('1')->from('news_info as search_info')
+                                ->whereColumn('search_info.news_id', 'n.news_id')
+                                ->where(function ($details) use ($like) {
+                                    $details->where('search_info.news_sub_headline', 'like', $like)
+                                        ->orWhere('search_info.news_details', 'like', $like);
+                                });
+                        });
+                }
+            });
+        }
+        if ($typeId !== null) $query->where('n.news_type', $typeId);
+        if ($reporterId !== null && $reporterId !== '') {
+            $query->whereExists(function ($subquery) use ($reporterId) {
+                $subquery->selectRaw('1')->from('news_writer_info as writer')
+                    ->whereColumn('writer.news_id', 'n.news_id')->where('writer.writer_type', 1)
+                    ->where('writer.author_ids', (string) $reporterId);
+            });
+        }
+        if ($categoryId !== null) {
+            $categoryIds = [(int) $categoryId];
+            $frontier = $categoryIds;
+            for ($depth = 0; $depth < 3 && $frontier; $depth++) {
+                $children = $db->table('categories')->whereIn('parent_id', $frontier)->pluck('id')->map(fn ($id) => (int) $id)->all();
+                $categoryIds = array_values(array_unique(array_merge($categoryIds, $children)));
+                $frontier = $children;
+            }
+            $query->where(function ($where) use ($categoryIds) {
+                $where->whereIn('n.cat_id', $categoryIds)->orWhereIn('n.cat_child_1', $categoryIds)->orWhereIn('n.cat_child_2', $categoryIds);
+            });
+        }
+
+        $total = (clone $query)->count();
+        if ($sort === 'relevance' && $search !== '') {
+            $query->orderByRaw('CASE WHEN n.news_headline = ? THEN 0 WHEN n.news_headline LIKE ? THEN 1 ELSE 2 END', [$search, $likes[0]]);
+        }
+        $direction = $sort === 'oldest' ? 'asc' : 'desc';
+        $rows = $query->select([
+                'n.news_id', 'n.news_headline', 'n.news_details_brief', 'n.news_reporter', 'n.cat_id',
+                'n.cat_child_1', 'n.cat_child_2', 'n.news_status', 'n.news_type', 'n.news_pub_date', 'n.news_pub_time',
+            ])
+            ->orderBy('n.news_pub_date', $direction)->orderBy('n.news_pub_time', $direction)->orderBy('n.news_id', $direction)
+            ->offset(($page - 1) * $perPage)->limit($perPage)->get();
+
+        $ids = $rows->pluck('news_id')->map(fn ($id) => (int) $id)->all();
+        $infoById = $db->table('news_info')->whereIn('news_id', $ids)->get(['news_id', 'news_slug', 'news_sub_headline', 'img_caption'])->keyBy('news_id');
+        $imagesById = [];
+        foreach ($db->table('news_image_info')->whereIn('news_id', $ids)->orderByDesc('is_cover')->orderBy('section_no')->get(['news_id', 'img_path', 'caption', 'is_cover']) as $image) {
+            $key = (string) $image->news_id;
+            if (!isset($imagesById[$key])) $imagesById[$key] = $image;
+        }
+
+        $categoryIds = $rows->flatMap(fn ($news) => [$news->cat_child_2, $news->cat_child_1, $news->cat_id])->filter(fn ($id) => (int) $id > 0)->unique()->values()->all();
+        $categoryNames = $db->table('categories')->whereIn('id', $categoryIds)->get(['id', 'name', 'title', 'en_name'])->keyBy('id');
+        $writerRows = $db->table('news_writer_info')->whereIn('news_id', $ids)->where('writer_type', 1)->get(['news_id', 'author_ids']);
+        $writerIds = $writerRows->pluck('author_ids')->filter(fn ($id) => ctype_digit((string) $id))->map(fn ($id) => (int) $id)->unique()->values()->all();
+        $writerNames = $db->table('reporters')->whereIn('id', $writerIds)->pluck('name', 'id');
+        $reporterNamesByNews = [];
+        foreach ($writerRows as $writer) {
+            $name = $writerNames[(int) $writer->author_ids] ?? null;
+            if ($name) $reporterNamesByNews[(string) $writer->news_id][] = $name;
+        }
+
+        $data = $rows->map(function ($news) use ($infoById, $imagesById, $categoryNames, $reporterNamesByNews) {
+            $id = (string) $news->news_id;
+            $info = $infoById->get($id);
+            $cover = $imagesById[$id] ?? null;
+            $categoryId = $news->cat_child_2 ?: ($news->cat_child_1 ?: $news->cat_id);
+            $category = $categoryNames->get($categoryId);
+            $reporters = array_values(array_unique($reporterNamesByNews[$id] ?? []));
+            return [
+                'news_id' => $id,
+                'news_headline' => $news->news_headline,
+                'news_details_brief' => $news->news_details_brief ?: ($info->news_sub_headline ?? ''),
+                'news_slug' => $info->news_slug ?? $id,
+                'news_status' => (int) $news->news_status,
+                'news_type' => (int) $news->news_type,
+                'news_reporter' => $news->news_reporter,
+                'reporter_names' => $reporters ? implode(', ', $reporters) : $news->news_reporter,
+                'category_name' => $category->name ?? $category->title ?? $category->en_name ?? 'News',
+                'news_pub_date' => $news->news_pub_date,
+                'news_pub_time' => $news->news_pub_time,
+                'published_at' => trim((string) $news->news_pub_date . ' ' . (string) $news->news_pub_time),
+                'cover_img' => $cover->img_path ?? null,
+                'cover_caption' => $cover->caption ?? $info->img_caption ?? '',
+                'img_caption' => $info->img_caption ?? '',
+            ];
+        })->values();
+
+        return $this->json(['data' => $data, 'meta' => [
+            'page' => $page, 'per_page' => $perPage, 'total' => $total,
+            'last_page' => max(1, (int) ceil($total / $perPage)),
+        ]]);
+    }
+
     /** GET /api/v1/news/status/{status} and legacy get-news-by-status */
     public function byStatus(Request $request, string $status, ?string $limit = null): JsonResponse
     {

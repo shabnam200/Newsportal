@@ -31,6 +31,7 @@ Route::middleware('portal.api')->group(function () {
 Route::prefix('v1')->middleware('portal.api')->group(function () {
     Route::get('/', [TenantDataController::class, 'index']);
     Route::get('/site-settings', [TenantDataController::class, 'siteSettings']);
+    Route::get('/news/search', [NewsApiController::class, 'search']);
     Route::get('/news', [NewsApiController::class, 'index']);
     Route::get('/news/status/{status}', [NewsApiController::class, 'byStatus'])->where('status', '[A-Za-z0-9_-]+');
     Route::get('/news/type/{type}', [NewsApiController::class, 'byType'])->where('type', '[A-Za-z0-9_-]+');
