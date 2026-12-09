@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en-US" dir="ltr" data-navigation-type="default" data-navbar-horizontal-shape="default" class="{{ in_array(($module ?? null), ['categories', 'news-entry', 'news-management', 'site-settings', 'ad-management'], true) ? 'portal-module-page' : '' }}">
+<html lang="en-US" dir="ltr" data-navigation-type="default" data-navbar-horizontal-shape="default" class="{{ in_array(($module ?? null), ['categories', 'news-entry', 'news-management', 'reporters', 'site-settings', 'ad-management'], true) ? 'portal-module-page' : '' }}">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -60,7 +60,7 @@
     <script src="{{ asset('vendors/simplebar/simplebar.min.js') }}"></script>
     <script src="{{ asset('assets/js/config.js') }}"></script>
     <link href="{{ asset('vendors/choices/choices.min.css') }}" rel="stylesheet">
-    @unless (in_array(($module ?? null), ['categories', 'news-entry', 'news-management', 'site-settings', 'ad-management'], true))
+    @unless (in_array(($module ?? null), ['categories', 'news-entry', 'news-management', 'reporters', 'site-settings', 'ad-management'], true))
         <link href="{{ asset('vendors/dhtmlx-gantt/dhtmlxgantt.css') }}" rel="stylesheet">
         <link href="{{ asset('vendors/flatpickr/flatpickr.min.css') }}" rel="stylesheet">
     @endunless
@@ -86,7 +86,7 @@
     <script>window.portalAssetBase = @json(rtrim(asset(''), '/'));</script>
     @vite('v1.23.0/src/project-management.js')
     @vite('resources/js/app.js')
-    @if (($inertiaPage ?? false) || in_array(($module ?? null), ['categories', 'news-entry', 'site-settings'], true))
+    @if (($inertiaPage ?? false) || in_array(($module ?? null), ['categories', 'news-entry', 'reporters', 'site-settings'], true))
         @inertiaHead
     @endif
 </head>
@@ -272,7 +272,7 @@
 @endif
 
 <div id="app"></div>
-@if (($inertiaPage ?? false) || in_array(($module ?? null), ['categories', 'news-entry', 'site-settings'], true))
+@if (($inertiaPage ?? false) || in_array(($module ?? null), ['categories', 'news-entry', 'reporters', 'site-settings'], true))
     @inertia('portal-inertia')
 @endif
 
@@ -616,6 +616,7 @@
         categories: @json(route('categories.index')),
         news: @json(route('news.create')),
         newsManagement: @json(route('news.index')),
+        reporters: @json(route('reporters.index')),
         siteSettings: @json(route('site-settings.edit')),
         ads: @json(route('ads.index'))
     };
@@ -623,7 +624,7 @@
     var place = function () {
         var list = document.querySelector('#navbarVerticalNav');
         if (!list) return false;
-        var onDashboard = activeModule !== 'categories' && activeModule !== 'news-entry' && activeModule !== 'news-management' && activeModule !== 'site-settings' && activeModule !== 'ad-management';
+        var onDashboard = activeModule !== 'categories' && activeModule !== 'news-entry' && activeModule !== 'news-management' && activeModule !== 'reporters' && activeModule !== 'site-settings' && activeModule !== 'ad-management';
         var basicOpen = activeModule === 'categories' || activeModule === 'site-settings';
         list.innerHTML = '';
         list.insertAdjacentHTML('beforeend',
@@ -636,6 +637,8 @@
                 '<div class="d-flex align-items-center"><span class="nav-link-icon"><span data-feather="file-text"></span></span><span class="nav-link-text">News Entry</span></div></a></li>' +
             '<li class="nav-item"><a class="nav-link' + (activeModule === 'news-management' ? ' active' : '') + '" href="' + urls.newsManagement + '">' +
                 '<div class="d-flex align-items-center"><span class="nav-link-icon"><span data-feather="clipboard"></span></span><span class="nav-link-text">News Management</span></div></a></li>' +
+            '<li class="nav-item"><a class="nav-link' + (activeModule === 'reporters' ? ' active' : '') + '" href="' + urls.reporters + '">' +
+                '<div class="d-flex align-items-center"><span class="nav-link-icon"><span data-feather="users"></span></span><span class="nav-link-text">Reporters</span></div></a></li>' +
             '<li class="nav-item"><a class="nav-link' + (activeModule === 'ad-management' ? ' active' : '') + '" href="' + urls.ads + '">' +
                 '<div class="d-flex align-items-center"><span class="nav-link-icon"><span data-feather="dollar-sign"></span></span><span class="nav-link-text">Ad Management</span></div></a></li>'
         );

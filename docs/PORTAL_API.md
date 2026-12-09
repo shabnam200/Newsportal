@@ -30,6 +30,8 @@ The response's `reporters` array also includes each reporter's resolved `meta_ti
 `meta_keywords`, and `meta_image_url`. `GET /api/v1/reporters/{reporterId}/news` includes the same resolved
 metadata in `meta.reporter`. Reporter-specific values win; a blank title becomes "Reporter name | Portal title",
 and blank description, keywords, and image use the portal defaults.
+Manage reporter names and profile metadata in the portal's Reporters module. A new name entered in News Entry/Edit
+is added to the reporter list when the news is saved, and its profile can then be completed in that module.
 
 `GET /api/v1/site-settings` includes `banner_logo_url` and `favicon_url` along with the portal's other branding.
 Use `banner_logo_url` as the background/placeholder for lazy-loaded news images; the Portal News Management

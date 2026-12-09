@@ -18,6 +18,7 @@ use App\Http\Controllers\PortalAuthController;
 use App\Http\Controllers\PortalBillingController;
 use App\Http\Controllers\PortalSiteSettingsController;
 use App\Http\Controllers\PortalUserController;
+use App\Http\Controllers\ReporterController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/media/{path}', [ImageResizeController::class, 'show'])->where('path', '.*')->name('media.show');
@@ -58,6 +59,9 @@ Route::middleware(['portal.auth', 'portal.log'])->group(function () {
     Route::get('/news/create', [NewsEntryController::class, 'create'])->name('news.create');
     Route::post('/news', [NewsEntryController::class, 'store'])->name('news.store');
     Route::get('/news/reporters', [NewsEntryController::class, 'reporters'])->name('news.reporters');
+    Route::get('/reporters', [ReporterController::class, 'index'])->name('reporters.index');
+    Route::post('/reporters', [ReporterController::class, 'store'])->name('reporters.store');
+    Route::put('/reporters/{id}', [ReporterController::class, 'update'])->whereNumber('id')->name('reporters.update');
     Route::get('/news', [NewsManagementController::class, 'index'])->name('news.index');
     Route::get('/news/{id}/edit', [NewsManagementController::class, 'edit'])->whereNumber('id')->name('news.edit');
     Route::put('/news/{id}', [NewsManagementController::class, 'update'])->whereNumber('id')->name('news.update');

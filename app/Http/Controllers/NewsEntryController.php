@@ -27,6 +27,7 @@ class NewsEntryController extends Controller
             'defaultStatus' => config('news.default_status'),
             'categoriesUrl' => route('categories.data'),
             'reportersUrl' => route('news.reporters'),
+            'reportersManagementUrl' => route('reporters.index'),
             'storeUrl' => route('news.store'),
             'choicesUrl' => asset('vendors/choices/choices.min.js'),
             'jqueryUrl' => asset('vendors/jquery/jquery.min.js'),
@@ -42,7 +43,7 @@ class NewsEntryController extends Controller
     public function reporters(): JsonResponse
     {
         // Reporters of this portal, with their ids (same name can belong to two different people).
-        $rows = (new ReporterService(DB::connection('tenant')))->options();
+        $rows = (new ReporterService(DB::connection('tenant')))->names();
 
         return response()->json(['data' => $rows]);
     }
@@ -73,17 +74,6 @@ class NewsEntryController extends Controller
             'sections.*.video_link' => ['nullable', 'url:http,https', 'max:255'], 'sections.*.is_cover' => ['nullable', 'boolean'],
             'tags' => ['nullable', 'array', 'max:20'], 'tags.*' => ['string', 'max:250'],
             'reporter_ids' => ['nullable', 'array', 'max:20'], 'reporter_ids.*' => ['integer'], 'reporter_name' => ['nullable', 'string', 'max:1000'],
-            'reporter_metadata' => ['nullable', 'array', 'max:20'],
-            'reporter_metadata.*.meta_title' => ['nullable', 'string', 'max:255'],
-            'reporter_metadata.*.meta_description' => ['nullable', 'string', 'max:500'],
-            'reporter_metadata.*.meta_keywords' => ['nullable', 'string', 'max:500'],
-            'reporter_metadata.*.meta_image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp,gif,bmp', 'max:5120'],
-            'reporter_metadata.*.clear_meta_image' => ['nullable', 'boolean'],
-            'new_reporter_metadata' => ['nullable', 'array', 'max:20'],
-            'new_reporter_metadata.*.meta_title' => ['nullable', 'string', 'max:255'],
-            'new_reporter_metadata.*.meta_description' => ['nullable', 'string', 'max:500'],
-            'new_reporter_metadata.*.meta_keywords' => ['nullable', 'string', 'max:500'],
-            'new_reporter_metadata.*.meta_image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp,gif,bmp', 'max:5120'],
             'news_source' => ['nullable', 'string', 'max:150'], 'news_source_link' => ['nullable', 'url:http,https', 'max:500'],
             'seo_title' => ['nullable', 'string', 'max:250'], 'seo_keyword' => ['nullable', 'string', 'max:350'], 'seo_description' => ['nullable', 'string', 'max:400'],
             'seo_image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp,gif,bmp', 'max:5120'],
@@ -105,16 +95,6 @@ class NewsEntryController extends Controller
         $reporterSvc = new ReporterService($db);
         $resolved = $reporterSvc->resolve($data['reporter_ids'] ?? [], (string) ($data['reporter_name'] ?? ''));
         foreach ($resolved['errors'] as $field => $message) $validator->errors()->add($field, $message);
-        $selectedReporterIds = array_column($resolved['selected'], 'id');
-        foreach (array_keys($data['reporter_metadata'] ?? []) as $reporterId) {
-            if (!in_array((int) $reporterId, $selectedReporterIds, true)) {
-                $validator->errors()->add('reporter_metadata', 'Metadata can only be changed for selected reporters.');
-                break;
-            }
-        }
-        if (count($data['new_reporter_metadata'] ?? []) > count($resolved['new'])) {
-            $validator->errors()->add('new_reporter_metadata', 'Reporter metadata does not match the entered reporter names.');
-        }
         $images = [];
         foreach ($data['sections'] as $i => $section) {
             if ($section['media_type'] == 1 && !$request->file("sections.{$i}.image") && empty($section['image_url'])) $validator->errors()->add("sections.{$i}.image", 'Choose an image or enter an image URL.');
@@ -130,33 +110,11 @@ class NewsEntryController extends Controller
         $zone = $db->table('app_config')->value('time_zone') ?: 'Asia/Dhaka';
         $now = now($zone);
         $written = [];
-        $oldReporterImages = [];
         try {
-            $id = $db->transaction(function () use ($db, $request, $data, $portalId, $publisherId, $now, $reporterSvc, $resolved, &$written, &$oldReporterImages) {
+            $id = $db->transaction(function () use ($db, $request, $data, $portalId, $publisherId, $now, $reporterSvc, $resolved, &$written) {
                 $coverIndex = null;
                 foreach ($data['sections'] as $i => $s) if (($s['media_type'] == 1) && !empty($s['is_cover'])) $coverIndex = $i;
                 $reporters = $reporterSvc->persist($resolved['selected'], $resolved['new']);
-                foreach ($reporters as $index => $reporter) {
-                    $isExisting = $index < count($resolved['selected']);
-                    $metadataIndex = $isExisting ? (string) $reporter['id'] : $index - count($resolved['selected']);
-                    $metadata = $isExisting
-                        ? ($data['reporter_metadata'][$metadataIndex] ?? null)
-                        : ($data['new_reporter_metadata'][$metadataIndex] ?? null);
-                    if (!is_array($metadata)) continue;
-
-                    $fileField = $isExisting
-                        ? "reporter_metadata.{$reporter['id']}.meta_image"
-                        : "new_reporter_metadata.{$metadataIndex}.meta_image";
-                    $result = $reporterSvc->saveMetadata(
-                        $reporter['id'],
-                        $portalId,
-                        $metadata,
-                        $request->file($fileField),
-                        filter_var($metadata['clear_meta_image'] ?? false, FILTER_VALIDATE_BOOLEAN)
-                    );
-                    if ($result['new_path']) $written[] = public_path($result['new_path']);
-                    if ($result['old_path']) $oldReporterImages[] = [$reporter['id'], $result['old_path']];
-                }
                 $reporterText = implode(', ', array_column($reporters, 'name'));
                 $coverUrlExtension = $coverIndex !== null && !$request->file("sections.{$coverIndex}.image")
                     ? pathinfo(parse_url($data['sections'][$coverIndex]['image_url'], PHP_URL_PATH) ?: '', PATHINFO_EXTENSION)
@@ -232,9 +190,6 @@ class NewsEntryController extends Controller
         } catch (Throwable $e) {
             File::delete($written);
             throw $e;
-        }
-        foreach ($oldReporterImages as [$reporterId, $path]) {
-            $reporterSvc->deleteMetadataImage($path, $portalId, $reporterId);
         }
         return response()->json(['message' => 'News created successfully.', 'id' => $id], 201);
     }
