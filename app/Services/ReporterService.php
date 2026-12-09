@@ -38,6 +38,17 @@ class ReporterService
             ])->values();
     }
 
+    /** @return Collection<int, array{id:int,name:string}> */
+    public function names(): Collection
+    {
+        return $this->db->table('reporters')->orderBy('name')->orderBy('id')
+            ->get(['id', 'name'])
+            ->map(fn ($reporter) => [
+                'id' => (int) $reporter->id,
+                'name' => (string) $reporter->name,
+            ])->values();
+    }
+
     /** @return string[] new names typed in the box (comma or line separated, de-duplicated). */
     public function splitNames(string $value): array
     {

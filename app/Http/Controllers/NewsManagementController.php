@@ -129,12 +129,13 @@ class NewsManagementController extends Controller
                 ->get(['id', 'parent_id', 'level', 'name', 'status']),
             'newsTypes' => $db->table('news_type_info')->orderBy('news_type_id')->get(['news_type_id', 'type_name', 'type_status']),
             'statusOptions' => config('news.status'),
-            'reporterOptions' => (new ReporterService($db))->options(),
+            'reporterOptions' => (new ReporterService($db))->names(),
             'jqueryUrl' => asset('vendors/jquery/jquery.min.js'),
             'summernoteUrl' => asset('vendors/summernote/summernote-lite.min.js'),
             'summernoteCssUrl' => asset('vendors/summernote/summernote-lite.min.css'),
             'updateUrl' => route('news.update', $id),
             'managementUrl' => route('news.index'),
+            'reportersUrl' => route('reporters.index'),
         ])->rootView('dashboard')->withViewData([
             ...$billing->dashboardViewData($request, $subs),
             'module' => 'news-management',
@@ -155,17 +156,6 @@ class NewsManagementController extends Controller
             'headline_tag' => ['nullable', 'string', 'max:100'], 'news_headline' => ['required', 'string', 'max:250'],
             'news_sub_headline' => ['nullable', 'string', 'max:400'], 'news_details_brief' => ['nullable', 'string', 'max:400'],
             'reporter_ids' => ['nullable', 'array', 'max:20'], 'reporter_ids.*' => ['integer'], 'reporter_name' => ['nullable', 'string', 'max:1000'], 'tags' => ['nullable', 'string', 'max:5000'],
-            'reporter_metadata' => ['nullable', 'array', 'max:20'],
-            'reporter_metadata.*.meta_title' => ['nullable', 'string', 'max:255'],
-            'reporter_metadata.*.meta_description' => ['nullable', 'string', 'max:500'],
-            'reporter_metadata.*.meta_keywords' => ['nullable', 'string', 'max:500'],
-            'reporter_metadata.*.meta_image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp,gif,bmp', 'max:5120'],
-            'reporter_metadata.*.clear_meta_image' => ['nullable', 'boolean'],
-            'new_reporter_metadata' => ['nullable', 'array', 'max:20'],
-            'new_reporter_metadata.*.meta_title' => ['nullable', 'string', 'max:255'],
-            'new_reporter_metadata.*.meta_description' => ['nullable', 'string', 'max:500'],
-            'new_reporter_metadata.*.meta_keywords' => ['nullable', 'string', 'max:500'],
-            'new_reporter_metadata.*.meta_image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp,gif,bmp', 'max:5120'],
             'news_source' => ['nullable', 'string', 'max:150'], 'news_source_link' => ['nullable', 'url:http,https', 'max:500'],
             'seo_title' => ['nullable', 'string', 'max:250'], 'seo_keyword' => ['nullable', 'string', 'max:350'], 'seo_description' => ['nullable', 'string', 'max:400'],
             'seo_image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp,gif,bmp', 'max:5120'],
@@ -216,16 +206,6 @@ class NewsManagementController extends Controller
         $reporterSvc = new ReporterService($db);
         $resolved = $reporterSvc->resolve($data['reporter_ids'] ?? [], (string) ($data['reporter_name'] ?? ''));
         foreach ($resolved['errors'] as $field => $message) $validator->errors()->add($field, $message);
-        $selectedReporterIds = array_column($resolved['selected'], 'id');
-        foreach (array_keys($data['reporter_metadata'] ?? []) as $reporterId) {
-            if (!in_array((int) $reporterId, $selectedReporterIds, true)) {
-                $validator->errors()->add('reporter_metadata', 'Metadata can only be changed for selected reporters.');
-                break;
-            }
-        }
-        if (count($data['new_reporter_metadata'] ?? []) > count($resolved['new'])) {
-            $validator->errors()->add('new_reporter_metadata', 'Reporter metadata does not match the entered reporter names.');
-        }
         if ($validator->errors()->isNotEmpty()) throw new ValidationException($validator);
 
         $zone = $db->table('app_config')->value('time_zone') ?: 'Asia/Dhaka';
@@ -234,7 +214,6 @@ class NewsManagementController extends Controller
         $preparedSections = [];
         $newFiles = [];
         $oldFiles = [];
-        $oldReporterImages = [];
         foreach ($data['sections'] as $index => $section) {
             $mediaId = (int) ($section['media_id'] ?? 0);
             $media = $mediaId > 0 ? $existingMedia->get($mediaId) : null;
@@ -298,29 +277,8 @@ class NewsManagementController extends Controller
             $seoImagePath = 'images/news/' . $portalId . '/' . $now->format('Y/m') . '/' . $filename;
             $newFiles[] = public_path($seoImagePath);
         }
-        $db->transaction(function () use ($db, $request, $id, $data, $reporterSvc, $resolved, $tags, $now, $details, $coverCaption, $preparedSections, $seoImagePath, $portalId, &$newFiles, &$oldReporterImages) {
+        $db->transaction(function () use ($db, $request, $id, $data, $reporterSvc, $resolved, $tags, $now, $details, $coverCaption, $preparedSections, $seoImagePath, $portalId, &$newFiles) {
             $reporters = $reporterSvc->persist($resolved['selected'], $resolved['new']);
-            foreach ($reporters as $index => $reporter) {
-                $isExisting = $index < count($resolved['selected']);
-                $metadataIndex = $isExisting ? (string) $reporter['id'] : $index - count($resolved['selected']);
-                $metadata = $isExisting
-                    ? ($data['reporter_metadata'][$metadataIndex] ?? null)
-                    : ($data['new_reporter_metadata'][$metadataIndex] ?? null);
-                if (!is_array($metadata)) continue;
-
-                $fileField = $isExisting
-                    ? "reporter_metadata.{$reporter['id']}.meta_image"
-                    : "new_reporter_metadata.{$metadataIndex}.meta_image";
-                $result = $reporterSvc->saveMetadata(
-                    $reporter['id'],
-                    $portalId,
-                    $metadata,
-                    $request->file($fileField),
-                    filter_var($metadata['clear_meta_image'] ?? false, FILTER_VALIDATE_BOOLEAN)
-                );
-                if ($result['new_path']) $newFiles[] = public_path($result['new_path']);
-                if ($result['old_path']) $oldReporterImages[] = [$reporter['id'], $result['old_path']];
-            }
             $reporterText = implode(', ', array_column($reporters, 'name'));
             $coverReplacement = '';
             foreach ($preparedSections as $section) {
@@ -385,10 +343,6 @@ class NewsManagementController extends Controller
         } catch (\Throwable $exception) {
             File::delete($newFiles);
             throw $exception;
-        }
-
-        foreach ($oldReporterImages as [$reporterId, $path]) {
-            $reporterSvc->deleteMetadataImage($path, $portalId, $reporterId);
         }
 
         $base = realpath(public_path("images/news/{$portalId}"));

@@ -47,7 +47,9 @@ class TenantDataController extends Controller
             'header_date_bn_enabled', 'header_date_en_enabled',
             'portal_fb_link', 'portal_tw_link', 'portal_yt_link', 'portal_ig_link',
             'portal_linkedin_link', 'portal_tiktok_link', 'footer_logo_path',
-            'footer_tagline_bn', 'footer_tagline_en', 'registration_no', 'editor_info_bn',
+            'footer_tagline_bn', 'footer_tagline_en', 'footer_social_heading', 'footer_apps_heading',
+            'footer_google_play_url', 'footer_app_store_url', 'footer_sites_json', 'footer_legal_links_json',
+            'registration_no', 'editor_info_bn',
             'editor_info_en', 'email', 'contact', 'address', 'address_en', 'footer_family_url',
             'footer_privacy_url', 'footer_partner_name', 'footer_partner_logo_path',
             'footer_partner_url', 'footer_copyright_bn', 'footer_copyright_en',
@@ -60,6 +62,14 @@ class TenantDataController extends Controller
             $settings->{$field . '_url'} = $settings->{$field}
                 ? url('/' . ltrim($settings->{$field}, '/\\'))
                 : null;
+        }
+        foreach ([
+            'footer_sites_json' => 'footer_sites',
+            'footer_legal_links_json' => 'footer_legal_links',
+        ] as $column => $field) {
+            $decoded = json_decode((string) ($settings->{$column} ?? '[]'), true, 512, JSON_THROW_ON_ERROR);
+            $settings->{$field} = is_array($decoded) ? $decoded : [];
+            unset($settings->{$column});
         }
         $settings->banner_logo_url = $settings->banner_logo_path_url;
         $settings->favicon_url = $settings->favicon_path_url;

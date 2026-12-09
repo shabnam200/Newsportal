@@ -48,6 +48,9 @@ paths. The banner logo is available as a placeholder for lazy-loaded news images
 `ad_size` field. Existing ads keep a null position until edited. Run `php artisan tenants:migrate`.
 The Portal Ad Management module stores new creatives under a portal-specific path in `public/images/ads/`.
 
+`2026_12_08_000010_add_footer_layout_settings.sql` adds configurable related-site links, legal links, footer
+section headings, and Google Play / App Store destinations. Run `php artisan tenants:migrate` after deploying.
+
 ## Reporters
 
 `2026_11_30_000001_create_reporters_table_and_link_author_ids.sql` adds the `reporters` table (`id`, `name`).
