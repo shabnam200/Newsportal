@@ -12,6 +12,7 @@ const pages = {
   ...import.meta.glob('./Pages/Portal/NewsManagement.vue'),
   ...import.meta.glob('./Pages/Portal/NewsEdit.vue'),
   ...import.meta.glob('./Pages/Portal/SiteSettings.vue'),
+  ...import.meta.glob('./Pages/Portal/AdManagement.vue'),
   ...import.meta.glob('./Pages/Admin/Login.vue'),
   ...import.meta.glob('./Pages/Admin/Dashboard.vue'),
   ...import.meta.glob('./Pages/Admin/Portals/Index.vue'),
@@ -54,7 +55,7 @@ document.addEventListener('click', (event) => {
   if (url.origin !== window.location.origin || url.hash && url.pathname === window.location.pathname) return
 
   const isAdminPage = /^\/admin(?:\/|$)/.test(url.pathname)
-  const isPortalPage = url.pathname === '/' || /^\/(?:dashboard|categories|news|site-settings)(?:\/|$)/.test(url.pathname)
+  const isPortalPage = url.pathname === '/' || /^\/(?:dashboard|categories|news|site-settings|ads)(?:\/|$)/.test(url.pathname)
   if (!isAdminPage && !isPortalPage) return
 
   event.preventDefault()
@@ -65,7 +66,7 @@ document.addEventListener('click', (event) => {
 // after an Inertia visit without rebuilding the shell or its icons.
 function updatePortalModuleShell(path) {
   if (!document.getElementById('portal-inertia')) return
-  const isModule = /^\/(?:categories|news|site-settings)(?:\/|$)/.test(path)
+  const isModule = /^\/(?:categories|news|site-settings|ads)(?:\/|$)/.test(path)
   document.documentElement.classList.toggle('portal-module-page', isModule)
 }
 
@@ -80,6 +81,7 @@ router.on('navigate', (event) => {
 
   const categoryActive = path.startsWith('/categories')
   const siteSettingsActive = path.startsWith('/site-settings')
+  const adManagementActive = path.startsWith('/ads')
 
   nav.querySelectorAll('a.nav-link').forEach((link) => {
     const url = new URL(link.href, window.location.origin)
@@ -92,6 +94,8 @@ router.on('navigate', (event) => {
         ? categoryActive
         : target === '/site-settings'
           ? siteSettingsActive
+          : target === '/ads'
+            ? adManagementActive
         : target === '/news/create'
           ? path === '/news/create'
           : target === '/news'

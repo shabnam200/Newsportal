@@ -11,13 +11,34 @@ const props = defineProps({
 })
 
 const page = usePage()
+const blankReporterMetadata = () => ({ meta_title: '', meta_description: '', meta_keywords: '', meta_image: null, clear_meta_image: false })
 const form = useForm({
   ...props.article,
+  seo_image: null,
+  clear_seo_image: false,
+  reporter_metadata: Object.fromEntries(props.reporterOptions.map((reporter) => [reporter.id, {
+    meta_title: reporter.meta_title || '',
+    meta_description: reporter.meta_description || '',
+    meta_keywords: reporter.meta_keywords || '',
+    meta_image: null,
+    clear_meta_image: false,
+  }])),
+  new_reporter_metadata: [],
   tags: '',
   sections: props.sections.map((section, index) => ({ ...section, image_url: section.image_url || '', image: null, preview_url: null, media_id: section.media_id ?? null, local_key: section.media_id ? `media-${section.media_id}` : `legacy-${index}`, media_type: Number(section.media_type), section_no: section.section_no ?? index + 1 })),
 })
 const tagItems = ref((props.article.tags || '').split(',').map((tag) => tag.trim()).filter(Boolean))
 const tagDraft = ref('')
+const lastNewReporterNames = ref([])
+const selectedReporters = computed(() => props.reporterOptions.filter((reporter) => form.reporter_ids.map(Number).includes(Number(reporter.id))))
+const newReporterNames = computed(() => {
+  const names = new Map()
+  ;(form.reporter_name || '').split(/[,\n]+/).forEach((value) => {
+    const name = value.trim().replace(/\s+/g, ' ')
+    if (name && name.length <= 100 && !names.has(name.toLocaleLowerCase())) names.set(name.toLocaleLowerCase(), name)
+  })
+  return [...names.values()]
+})
 let summernoteFields = []
 
 function loadScript(src) {
@@ -121,6 +142,17 @@ function removeTag(index) {
   tagItems.value.splice(index, 1)
 }
 
+function syncNewReporterMetadata() {
+  const previousMetadata = new Map(lastNewReporterNames.value.map((name, index) => [name.toLocaleLowerCase(), form.new_reporter_metadata[index]]))
+  const previousLength = lastNewReporterNames.value.length
+  form.new_reporter_metadata = newReporterNames.value.map((name, index) => (
+    previousMetadata.get(name.toLocaleLowerCase())
+    || (previousLength === newReporterNames.value.length ? form.new_reporter_metadata[index] : null)
+    || blankReporterMetadata()
+  ))
+  lastNewReporterNames.value = [...newReporterNames.value]
+}
+
 function addSection() {
   if (form.sections.length >= 30) return
   form.sections.push({ media_id: null, local_key: `new-${Date.now()}-${Math.random()}`, section_no: form.sections.length + 1, media_type: 1, caption: '', is_cover: !form.sections.some((section) => Number(section.media_type) === 1 && section.is_cover), media_url: null, preview_url: null, video_link: '', text: '', image: null })
@@ -171,7 +203,13 @@ function applyNewsTypeToSections(event) {
 
 function submit() {
   form.tags = tagItems.value.join(', ')
-  form.transform((data) => ({ ...data, _method: 'put', sections: data.sections.map((section, index) => ({ ...section, section_no: index + 1, media_type: Number(section.media_type), is_cover: section.is_cover ? 1 : 0 })) }))
+  form.transform((data) => ({
+    ...data,
+    _method: 'put',
+    reporter_metadata: Object.fromEntries(Object.entries(data.reporter_metadata).filter(([id]) => data.reporter_ids.map(Number).includes(Number(id)))),
+    new_reporter_metadata: data.new_reporter_metadata.slice(0, newReporterNames.value.length),
+    sections: data.sections.map((section, index) => ({ ...section, section_no: index + 1, media_type: Number(section.media_type), is_cover: section.is_cover ? 1 : 0 })),
+  }))
   form.post(props.updateUrl, { preserveScroll: true, forceFormData: true })
 }
 </script>
@@ -243,12 +281,54 @@ function submit() {
         <p v-else class="text-body-tertiary fs-9">No reporters saved yet.</p>
         <div v-if="form.errors.reporter_ids" class="invalid-feedback d-block mb-2">{{ form.errors.reporter_ids }}</div>
         <label class="form-label">New reporter</label>
-        <input v-model="form.reporter_name" class="form-control" name="reporter_name" maxlength="1000" placeholder="Type a name">
+        <input v-model="form.reporter_name" class="form-control" name="reporter_name" maxlength="1000" placeholder="Type a name" @input="syncNewReporterMetadata">
         <div class="form-text">Not in the list? Type the name here. Separate several names with commas. If a different person has the same name as someone in the list, add a detail, e.g. "Rahim (Sylhet)".</div>
         <div v-if="form.errors.reporter_name" class="invalid-feedback d-block">{{ form.errors.reporter_name }}</div>
+        <hr class="my-3">
+        <h5 class="mb-2">Reporter metadata <small class="text-body-tertiary">(optional)</small></h5>
+        <p class="form-text">Each reporter has separate metadata. Blank fields use the Portal Info defaults.</p>
+        <div v-for="reporter in selectedReporters" :key="reporter.id" class="border rounded p-3 mb-3">
+          <h6 class="mb-3">{{ reporter.name }}</h6>
+          <div class="row g-3">
+            <div class="col-md-6"><label class="form-label">Meta title</label><input v-model="form.reporter_metadata[reporter.id].meta_title" class="form-control" :name="`reporter_metadata[${reporter.id}][meta_title]`" maxlength="255"><div v-if="form.errors[`reporter_metadata.${reporter.id}.meta_title`]" class="invalid-feedback d-block">{{ form.errors[`reporter_metadata.${reporter.id}.meta_title`] }}</div></div>
+            <div class="col-md-6"><label class="form-label">Meta keywords</label><input v-model="form.reporter_metadata[reporter.id].meta_keywords" class="form-control" :name="`reporter_metadata[${reporter.id}][meta_keywords]`" maxlength="500"><div v-if="form.errors[`reporter_metadata.${reporter.id}.meta_keywords`]" class="invalid-feedback d-block">{{ form.errors[`reporter_metadata.${reporter.id}.meta_keywords`] }}</div></div>
+            <div class="col-md-6"><label class="form-label">Meta description</label><textarea v-model="form.reporter_metadata[reporter.id].meta_description" class="form-control" :name="`reporter_metadata[${reporter.id}][meta_description]`" maxlength="500" rows="2"></textarea><div v-if="form.errors[`reporter_metadata.${reporter.id}.meta_description`]" class="invalid-feedback d-block">{{ form.errors[`reporter_metadata.${reporter.id}.meta_description`] }}</div></div>
+            <div class="col-md-6">
+              <label class="form-label">Meta image</label>
+              <input class="form-control" type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/bmp" @input="form.reporter_metadata[reporter.id].meta_image = $event.target.files[0] || null; form.reporter_metadata[reporter.id].clear_meta_image = false">
+              <img v-if="reporter.meta_image_url && !form.reporter_metadata[reporter.id].clear_meta_image && !form.reporter_metadata[reporter.id].meta_image" class="news-edit-media-preview d-block mt-2" :src="reporter.meta_image_url" alt="Current reporter meta image">
+              <div v-if="form.reporter_metadata[reporter.id].meta_image" class="form-text">Selected: {{ form.reporter_metadata[reporter.id].meta_image.name }}</div>
+              <div v-if="reporter.meta_image_url && !form.reporter_metadata[reporter.id].meta_image" class="form-check mt-2"><input :id="`clear-reporter-image-${reporter.id}`" v-model="form.reporter_metadata[reporter.id].clear_meta_image" class="form-check-input" type="checkbox"><label class="form-check-label" :for="`clear-reporter-image-${reporter.id}`">Remove current meta image</label></div>
+              <div v-if="form.errors[`reporter_metadata.${reporter.id}.meta_image`]" class="invalid-feedback d-block">{{ form.errors[`reporter_metadata.${reporter.id}.meta_image`] }}</div>
+            </div>
+          </div>
+        </div>
+        <div v-for="(name, index) in newReporterNames" :key="`new-reporter-${name.toLocaleLowerCase()}`" class="border rounded p-3 mb-3">
+          <h6 class="mb-3">{{ name }} <small class="text-body-tertiary">(new reporter)</small></h6>
+          <div class="row g-3">
+            <div class="col-md-6"><label class="form-label">Meta title</label><input v-model="form.new_reporter_metadata[index].meta_title" class="form-control" :name="`new_reporter_metadata[${index}][meta_title]`" maxlength="255"><div v-if="form.errors[`new_reporter_metadata.${index}.meta_title`]" class="invalid-feedback d-block">{{ form.errors[`new_reporter_metadata.${index}.meta_title`] }}</div></div>
+            <div class="col-md-6"><label class="form-label">Meta keywords</label><input v-model="form.new_reporter_metadata[index].meta_keywords" class="form-control" :name="`new_reporter_metadata[${index}][meta_keywords]`" maxlength="500"><div v-if="form.errors[`new_reporter_metadata.${index}.meta_keywords`]" class="invalid-feedback d-block">{{ form.errors[`new_reporter_metadata.${index}.meta_keywords`] }}</div></div>
+            <div class="col-md-6"><label class="form-label">Meta description</label><textarea v-model="form.new_reporter_metadata[index].meta_description" class="form-control" :name="`new_reporter_metadata[${index}][meta_description]`" maxlength="500" rows="2"></textarea><div v-if="form.errors[`new_reporter_metadata.${index}.meta_description`]" class="invalid-feedback d-block">{{ form.errors[`new_reporter_metadata.${index}.meta_description`] }}</div></div>
+            <div class="col-md-6"><label class="form-label">Meta image</label><input class="form-control" type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/bmp" @input="form.new_reporter_metadata[index].meta_image = $event.target.files[0] || null"><div v-if="form.new_reporter_metadata[index].meta_image" class="form-text">Selected: {{ form.new_reporter_metadata[index].meta_image.name }}</div><div v-if="form.errors[`new_reporter_metadata.${index}.meta_image`]" class="invalid-feedback d-block">{{ form.errors[`new_reporter_metadata.${index}.meta_image`] }}</div></div>
+          </div>
+        </div>
       </div></div>
       <div class="card mb-3"><div class="card-header"><h4 class="card-title mb-0">News source</h4></div><div class="card-body row g-3"><div class="col-md-6"><label class="form-label">Source</label><input v-model="form.news_source" class="form-control" name="news_source" maxlength="150"></div><div class="col-md-6"><label class="form-label">Source link</label><input v-model="form.news_source_link" class="form-control" name="news_source_link" type="url" maxlength="500"><div v-if="form.errors.news_source_link" class="invalid-feedback d-block">{{ form.errors.news_source_link }}</div></div></div></div>
-      <div class="card mb-4"><div class="card-header"><h4 class="card-title mb-0">SEO</h4></div><div class="card-body row g-3"><div class="col-12"><label class="form-label">SEO title</label><input v-model="form.seo_title" class="form-control" name="seo_title" maxlength="250"></div><div class="col-12"><label class="form-label">SEO keywords</label><input v-model="form.seo_keyword" class="form-control" name="seo_keyword" maxlength="350"></div><div class="col-12"><label class="form-label">SEO description</label><textarea v-model="form.seo_description" class="form-control" name="seo_description" maxlength="400" rows="3"></textarea></div></div></div>
+
+      <div class="card mb-3"><div class="card-header"><h4 class="card-title mb-0">News SEO metadata <small class="text-body-tertiary">(optional)</small></h4></div><div class="card-body"><div class="row g-3">
+        <div class="col-md-6"><label class="form-label">Meta title</label><input v-model="form.seo_title" class="form-control" name="seo_title" maxlength="250"><div v-if="form.errors.seo_title" class="invalid-feedback d-block">{{ form.errors.seo_title }}</div></div>
+        <div class="col-md-6"><label class="form-label">Meta keywords</label><input v-model="form.seo_keyword" class="form-control" name="seo_keyword" maxlength="350"><div v-if="form.errors.seo_keyword" class="invalid-feedback d-block">{{ form.errors.seo_keyword }}</div></div>
+        <div class="col-md-6"><label class="form-label">Meta description</label><textarea v-model="form.seo_description" class="form-control" name="seo_description" maxlength="400" rows="3"></textarea><div v-if="form.errors.seo_description" class="invalid-feedback d-block">{{ form.errors.seo_description }}</div></div>
+        <div class="col-md-6">
+          <label class="form-label">Meta image</label>
+          <input class="form-control" type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/bmp" @input="form.seo_image = $event.target.files[0] || null; form.clear_seo_image = false">
+          <img v-if="article.seo_image_url && !form.clear_seo_image && !form.seo_image" class="news-edit-media-preview d-block mt-2" :src="article.seo_image_url" alt="Current meta image">
+          <div v-if="form.seo_image" class="form-text">Selected: {{ form.seo_image.name }}</div>
+          <div v-if="article.seo_image_url && !form.seo_image" class="form-check mt-2"><input id="clear-seo-image" v-model="form.clear_seo_image" class="form-check-input" type="checkbox"><label class="form-check-label" for="clear-seo-image">Remove current meta image</label></div>
+          <div v-if="form.errors.seo_image" class="invalid-feedback d-block">{{ form.errors.seo_image }}</div>
+          <div class="form-text">If left blank, the news cover photo is used (then the portal default image).</div>
+        </div>
+      </div></div></div>
 
       <div class="d-grid d-sm-flex justify-content-sm-end gap-2 mb-4"><Link class="btn btn-phoenix-secondary" :href="managementUrl">Cancel</Link><button class="btn btn-primary" type="submit" :disabled="form.processing"><span v-if="form.processing" class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Save changes</button></div>
     </form>
