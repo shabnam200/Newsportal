@@ -9,6 +9,7 @@ const pages = {
   ...import.meta.glob('./Pages/Portal/Categories.vue'),
   ...import.meta.glob('./Pages/Portal/NewsEntry.vue'),
   ...import.meta.glob('./Pages/Portal/DashboardHost.vue'),
+  ...import.meta.glob('./Pages/Portal/Dashboard.vue'),
   ...import.meta.glob('./Pages/Portal/NewsManagement.vue'),
   ...import.meta.glob('./Pages/Portal/NewsRequests.vue'),
   ...import.meta.glob('./Pages/Portal/NewsEdit.vue'),
@@ -69,7 +70,7 @@ document.addEventListener('click', (event) => {
 // after an Inertia visit without rebuilding the shell or its icons.
 function updatePortalModuleShell(path) {
   if (!document.getElementById('portal-inertia')) return
-  const isModule = /^\/(?:categories|news|news-requests|reporters|user-management|site-settings|ads)(?:\/|$)/.test(path)
+  const isModule = path === '/' || path === '/dashboard' || /^\/(?:categories|news|news-requests|reporters|user-management|site-settings|ads)(?:\/|$)/.test(path)
   document.documentElement.classList.toggle('portal-module-page', isModule)
 }
 

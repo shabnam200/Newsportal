@@ -12,6 +12,7 @@ use App\Services\SubscriptionService;
 use App\Services\TenantManager;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Inertia\Inertia;
 
 /**
@@ -23,9 +24,66 @@ class PortalBillingController extends Controller
 {
     public function dashboard(Request $request, SubscriptionService $subs)
     {
-        return Inertia::render('Portal/DashboardHost', ['mode' => 'portal'])
+        $db = DB::connection('tenant');
+        $portalUser = $request->attributes->get('portalUser');
+        $role = $portalUser ? (int) $portalUser->user_type : null;
+        $canManage = !$portalUser || in_array($role, [
+            \App\Services\PortalUserService::ROLE_EDITOR,
+        ], true);
+        $newsCounts = $db->table('news_common_info')
+            ->selectRaw('COUNT(*) AS total')
+            ->selectRaw('SUM(CASE WHEN news_status IN (1, 2, 3, 5, 6) THEN 1 ELSE 0 END) AS published')
+            ->selectRaw('SUM(CASE WHEN news_status = 7 THEN 1 ELSE 0 END) AS drafts')
+            ->first();
+        $pendingRequests = Schema::connection('tenant')->hasTable('news_requests')
+            ? (int) $db->table('news_requests')->where('status', 'pending')->count()
+            : 0;
+        $visitorsToday = Schema::connection('tenant')->hasTable('daily_visitor_info')
+            ? (int) $db->table('daily_visitor_info')->where('day_date', now()->toDateString())->sum('day_visitor')
+            : 0;
+        $readers = Schema::connection('tenant')->hasTable('news_reader_info')
+            ? (int) $db->table('news_reader_info')->sum('news_reader')
+            : 0;
+        $staff = (int) $db->table('users')->whereIn('user_type', [2, 4, 5, 6])->count();
+        $categories = Schema::connection('tenant')->hasTable('categories')
+            ? (int) $db->table('categories')->where('status', 1)->count()
+            : 0;
+        $recentNews = $db->table('news_common_info')
+            ->leftJoin('categories', 'categories.id', '=', 'news_common_info.cat_id')
+            ->orderByDesc('news_pub_date')->orderByDesc('news_pub_time')->orderByDesc('news_id')
+            ->limit(6)
+            ->get(['news_id', 'news_headline', 'news_status', 'news_pub_date', 'news_pub_time', 'categories.name as category_name'])
+            ->map(fn ($item) => [
+                'id' => (int) $item->news_id,
+                'headline' => $item->news_headline,
+                'status' => (int) $item->news_status,
+                'statusLabel' => config('news.status')[(int) $item->news_status] ?? 'Unknown',
+                'category' => $item->category_name ?: 'Uncategorized',
+                'publishedAt' => trim((string) $item->news_pub_date . ' ' . substr((string) $item->news_pub_time, 0, 5)),
+            ]);
+
+        return Inertia::render('Portal/Dashboard', [
+            'stats' => [
+                'totalNews' => (int) ($newsCounts->total ?? 0),
+                'publishedNews' => (int) ($newsCounts->published ?? 0),
+                'draftNews' => (int) ($newsCounts->drafts ?? 0),
+                'pendingRequests' => $pendingRequests,
+                'visitorsToday' => $visitorsToday,
+                'readers' => $readers,
+                'staff' => $staff,
+                'categories' => $categories,
+            ],
+            'recentNews' => $recentNews,
+            'links' => [
+                'createNews' => route('news.create'),
+                'news' => $canManage ? route('news.index') : null,
+                'requests' => $role === \App\Services\PortalUserService::ROLE_DESK_REPORTER || $canManage ? route('news-requests.index') : null,
+                'categories' => $canManage ? route('categories.index') : null,
+                'users' => $canManage ? route('user-management.home') : null,
+            ],
+        ])
             ->rootView('dashboard')
-            ->withViewData($this->dashboardViewData($request, $subs));
+            ->withViewData([...$this->dashboardViewData($request, $subs), 'module' => 'dashboard']);
     }
 
     /** Data shared by the portal dashboard and the legacy module pages hosted in its shell. */

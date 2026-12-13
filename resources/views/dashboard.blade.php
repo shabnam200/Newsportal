@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en-US" dir="ltr" data-navigation-type="default" data-navbar-horizontal-shape="default" class="{{ in_array(($module ?? null), ['categories', 'news-entry', 'news-management', 'news-requests', 'reporters', 'user-management', 'site-settings', 'ad-management'], true) ? 'portal-module-page' : '' }}">
+<html lang="en-US" dir="ltr" data-navigation-type="default" data-navbar-horizontal-shape="default" class="{{ in_array(($module ?? null), ['dashboard', 'categories', 'news-entry', 'news-management', 'news-requests', 'reporters', 'user-management', 'site-settings', 'ad-management'], true) ? 'portal-module-page' : '' }}">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
