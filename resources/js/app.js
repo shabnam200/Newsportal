@@ -12,6 +12,7 @@ const pages = {
   ...import.meta.glob('./Pages/Portal/NewsManagement.vue'),
   ...import.meta.glob('./Pages/Portal/NewsEdit.vue'),
   ...import.meta.glob('./Pages/Portal/Reporters.vue'),
+  ...import.meta.glob('./Pages/Portal/UserManagement.vue'),
   ...import.meta.glob('./Pages/Portal/SiteSettings.vue'),
   ...import.meta.glob('./Pages/Portal/AdManagement.vue'),
   ...import.meta.glob('./Pages/Admin/Login.vue'),
@@ -56,7 +57,7 @@ document.addEventListener('click', (event) => {
   if (url.origin !== window.location.origin || url.hash && url.pathname === window.location.pathname) return
 
   const isAdminPage = /^\/admin(?:\/|$)/.test(url.pathname)
-  const isPortalPage = url.pathname === '/' || /^\/(?:dashboard|categories|news|reporters|site-settings|ads)(?:\/|$)/.test(url.pathname)
+  const isPortalPage = url.pathname === '/' || /^\/(?:dashboard|categories|news|reporters|user-management|site-settings|ads)(?:\/|$)/.test(url.pathname)
   if (!isAdminPage && !isPortalPage) return
 
   event.preventDefault()
@@ -67,7 +68,7 @@ document.addEventListener('click', (event) => {
 // after an Inertia visit without rebuilding the shell or its icons.
 function updatePortalModuleShell(path) {
   if (!document.getElementById('portal-inertia')) return
-  const isModule = /^\/(?:categories|news|reporters|site-settings|ads)(?:\/|$)/.test(path)
+  const isModule = /^\/(?:categories|news|reporters|user-management|site-settings|ads)(?:\/|$)/.test(path)
   document.documentElement.classList.toggle('portal-module-page', isModule)
 }
 
@@ -84,6 +85,7 @@ router.on('navigate', (event) => {
   const siteSettingsActive = path.startsWith('/site-settings')
   const adManagementActive = path.startsWith('/ads')
   const reportersActive = path.startsWith('/reporters')
+  const userManagementActive = path.startsWith('/user-management')
 
   nav.querySelectorAll('a.nav-link').forEach((link) => {
     const url = new URL(link.href, window.location.origin)
@@ -92,6 +94,8 @@ router.on('navigate', (event) => {
     const target = url.pathname
     const active = target === '/' || target === '/dashboard'
       ? path === '/' || path === '/dashboard' || path === '/dashboard/project-management'
+      : target.startsWith('/user-management/')
+        ? path === target
       : target === '/categories'
         ? categoryActive
         : target === '/site-settings'
@@ -107,6 +111,14 @@ router.on('navigate', (event) => {
             : false
     link.classList.toggle('active', active)
   })
+
+  const userLink = nav.querySelector('a[href="#portal-user-management"]')
+  const userMenu = nav.querySelector('#portal-user-management')
+  if (userLink) {
+    userLink.classList.toggle('active', userManagementActive)
+    userLink.setAttribute('aria-expanded', String(userManagementActive))
+  }
+  userMenu?.classList.toggle('show', userManagementActive)
 
   const basicLink = nav.querySelector('a[href="#portal-basic-setup"]')
   const categoryMenu = nav.querySelector('#portal-basic-setup')

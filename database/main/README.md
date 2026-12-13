@@ -30,3 +30,9 @@ portal a row belongs to and `tenant_user_id` is its id in that portal's own data
 `users` table only ever holds that portal's users (its owner, plus editors/staff the owner adds), so one portal's
 users never appear in another portal. Users are created through `App\Services\PortalUserService`, which writes
 the tenant row and the main row together.
+
+## User Management profile fields (added later)
+Import `2026_12_09_000001_add_user_profile_fields.sql` into the main database once (safe to repeat). It adds the same
+profile columns as the tenant `users` table (emails, phones, description, image, meta fields) so the main copy of every
+Editor / Desk Reporter / Reporter / Opinion Writer is complete. Until it is imported the module still works; the main copy
+just gets the core columns only. Requires `2026_11_30_000001_link_users_to_portals.sql` to be imported first.

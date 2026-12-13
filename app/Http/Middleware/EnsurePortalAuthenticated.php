@@ -40,6 +40,48 @@ class EnsurePortalAuthenticated
         // From here on, DB::connection('tenant') is this portal's own database.
         TenantManager::connect($portal);
 
+        $userId = $request->session()->get('portal_user_id');
+        if ($userId) {
+            $user = \Illuminate\Support\Facades\DB::connection('tenant')->table('users')->where('id', $userId)->first();
+            if (!$user || (int) $user->activated !== 1 || (bool) $user->banned
+                || !in_array((int) $user->user_type, \App\Services\PortalUserService::profileRoleIds(), true)) {
+                $request->session()->forget(['portal_id', 'portal_user_id', 'portal_user_type', 'portal_login_key']);
+                return redirect()->route('portal.login')->withErrors([
+                    'editor_mobile' => 'Your staff account is no longer active. Please contact the portal owner.',
+                ]);
+            }
+            $request->attributes->set('portalUser', $user);
+            view()->share('portalUser', $user);
+        } else {
+            $request->attributes->set('portalUser', null);
+            view()->share('portalUser', null);
+        }
+
+        // Non-editorial managers can use the full panel. Desk Reporters, Reporters and Opinion
+        // writers are limited to creating news and loading the reporter choices for that form.
+        $portalUser = $request->attributes->get('portalUser');
+        // Owner and Editor have the same full panel (Dashboard, billing and every module).
+        if ($portalUser && (int) $portalUser->user_type !== \App\Services\PortalUserService::ROLE_EDITOR) {
+            // Limited roles keep the Dashboard, but only these few pages.
+            $newsEntryAllowed = (in_array($request->path(), ['/', 'dashboard/project-management'], true) && $request->isMethod('GET'))
+                || ($request->path() === 'news/create' && $request->isMethod('GET'))
+                || ($request->path() === 'news' && $request->isMethod('POST'))
+                || ($request->path() === 'news/reporters' && $request->isMethod('GET'))
+                || ($request->path() === 'categories/data' && $request->isMethod('GET'));
+
+            // Editorial staff may manage only the role(s) assigned by UserManagementController.
+            if (!$newsEntryAllowed && in_array((int) $portalUser->user_type, [
+                \App\Services\PortalUserService::ROLE_DESK_REPORTER,
+                \App\Services\PortalUserService::ROLE_REPORTER,
+                \App\Services\PortalUserService::ROLE_OPINION_WRITER,
+            ], true)) {
+                $path = $request->path();
+                $newsEntryAllowed = $path === 'user-management'
+                    || str_starts_with($path, 'user-management/');
+            }
+            abort_unless($newsEntryAllowed, 403);
+        }
+
         $request->attributes->set('portal', $portal);
         view()->share('currentPortal', $portal);
 

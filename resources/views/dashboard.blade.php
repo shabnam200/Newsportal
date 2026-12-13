@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en-US" dir="ltr" data-navigation-type="default" data-navbar-horizontal-shape="default" class="{{ in_array(($module ?? null), ['categories', 'news-entry', 'news-management', 'reporters', 'site-settings', 'ad-management'], true) ? 'portal-module-page' : '' }}">
+<html lang="en-US" dir="ltr" data-navigation-type="default" data-navbar-horizontal-shape="default" class="{{ in_array(($module ?? null), ['categories', 'news-entry', 'news-management', 'reporters', 'user-management', 'site-settings', 'ad-management'], true) ? 'portal-module-page' : '' }}">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -60,7 +60,7 @@
     <script src="{{ asset('vendors/simplebar/simplebar.min.js') }}"></script>
     <script src="{{ asset('assets/js/config.js') }}"></script>
     <link href="{{ asset('vendors/choices/choices.min.css') }}" rel="stylesheet">
-    @unless (in_array(($module ?? null), ['categories', 'news-entry', 'news-management', 'reporters', 'site-settings', 'ad-management'], true))
+    @unless (in_array(($module ?? null), ['categories', 'news-entry', 'news-management', 'reporters', 'user-management', 'site-settings', 'ad-management'], true))
         <link href="{{ asset('vendors/dhtmlx-gantt/dhtmlxgantt.css') }}" rel="stylesheet">
         <link href="{{ asset('vendors/flatpickr/flatpickr.min.css') }}" rel="stylesheet">
     @endunless
@@ -86,7 +86,7 @@
     <script>window.portalAssetBase = @json(rtrim(asset(''), '/'));</script>
     @vite('v1.23.0/src/project-management.js')
     @vite('resources/js/app.js')
-    @if (($inertiaPage ?? false) || in_array(($module ?? null), ['categories', 'news-entry', 'reporters', 'site-settings'], true))
+    @if (($inertiaPage ?? false) || in_array(($module ?? null), ['categories', 'news-entry', 'reporters', 'user-management', 'site-settings'], true))
         @inertiaHead
     @endif
 </head>
@@ -98,6 +98,8 @@
 @php
     $money = fn ($n) => '৳' . rtrim(rtrim(number_format($n, 2, '.', ','), '0'), '.');
     $b = $billing ?? null;
+    // Owner and Editor share the full panel; Desk Reporter / Reporter / Opinion Writer get a customised one.
+    $limitedStaff = !empty($portalUser) && (int) $portalUser->user_type !== \App\Services\PortalUserService::ROLE_EDITOR;
     $methods = config('billing.methods');
     $reopen = old('_form');
     $isTrialSubscription = (bool) data_get($subscriptionInfo ?? [], 'subscription.package.is_trial', true);
@@ -159,6 +161,7 @@
     .grace-status-danger { --gs-accent: var(--phoenix-danger, #d9322f); --gs-bg: var(--phoenix-danger-bg-subtle, #fde8e8); --gs-border: var(--phoenix-danger-border-subtle, #f7c1c0); }
 </style>
 
+@if (!$limitedStaff)
 {{-- These two blocks are moved into the Phoenix top navbar by the script at the bottom. --}}
 <div id="sub-nav-store" style="display:none"
      data-portal-name="{{ $currentPortal->portal_name ?? '' }}"
@@ -194,7 +197,12 @@
 
     <form id="sub-logout-form" method="POST" action="{{ ($adminSupport ?? false) ? route('admin.support.end', $adminSupportSession) : route('portal.logout') }}">@csrf</form>
 </div>
+@endif
+@if ($limitedStaff)
+<form id="sub-logout-form" method="POST" action="{{ route('portal.logout') }}">@csrf</form>
+@endif
 
+@if (!$limitedStaff)
 @if (session('billing_success'))
     <div id="billing-success-toast" class="sub-toast auto-dismiss-toast alert alert-subtle-success alert-dismissible fade show" role="alert">
         {{ session('billing_success') }}
@@ -270,12 +278,14 @@
         </button>
     </div>
 @endif
+@endif{{-- end owner-only toasts / banner: #app and the Inertia root below must render for EVERY user --}}
 
 <div id="app"></div>
-@if (($inertiaPage ?? false) || in_array(($module ?? null), ['categories', 'news-entry', 'reporters', 'site-settings'], true))
+@if (($inertiaPage ?? false) || in_array(($module ?? null), ['categories', 'news-entry', 'reporters', 'user-management', 'site-settings'], true))
     @inertia('portal-inertia')
 @endif
 
+@if (!$limitedStaff)
 @if ($b)
 {{-- ============ Grace period popup ============ --}}
 <div class="modal fade" id="graceModal" tabindex="-1" aria-labelledby="graceModalTitle" aria-hidden="true">
@@ -489,6 +499,8 @@
     </div>
 </div>
 
+@endif
+
 <script>
 (function () {
     // ---- put the banner at the top of the Phoenix page content once Vue has drawn it ----
@@ -611,12 +623,22 @@
 <script>
 (function () {
     var activeModule = @json($module ?? null);
+    var activeUserRole = @json($userRole ?? null);
+    var limitedPortalUser = @json(isset($portalUser) && $portalUser && (int) $portalUser->user_type !== \App\Services\PortalUserService::ROLE_EDITOR);
+    var portalEditorUser = @json(isset($portalUser) && $portalUser && (int) $portalUser->user_type === \App\Services\PortalUserService::ROLE_EDITOR);
+    var manageableUserRoleSlugs = @json(isset($portalUser) && $portalUser ? \App\Services\PortalUserService::assignableRoleSlugs((int) $portalUser->user_type) : []);
     var urls = {
         dashboard: @json(route('dashboard')),
         categories: @json(route('categories.index')),
         news: @json(route('news.create')),
         newsManagement: @json(route('news.index')),
         reporters: @json(route('reporters.index')),
+        userRoles: [
+            { key: 'editor', label: 'Editors', url: @json(route('user-management.index', 'editor')) },
+            { key: 'desk-reporter', label: 'Desk Reporters', url: @json(route('user-management.index', 'desk-reporter')) },
+            { key: 'reporter', label: 'Reporters', url: @json(route('user-management.index', 'reporter')) },
+            { key: 'opinion-writer', label: 'Opinion Writers', url: @json(route('user-management.index', 'opinion-writer')) }
+        ],
         siteSettings: @json(route('site-settings.edit')),
         ads: @json(route('ads.index'))
     };
@@ -624,12 +646,32 @@
     var place = function () {
         var list = document.querySelector('#navbarVerticalNav');
         if (!list) return false;
-        var onDashboard = activeModule !== 'categories' && activeModule !== 'news-entry' && activeModule !== 'news-management' && activeModule !== 'reporters' && activeModule !== 'site-settings' && activeModule !== 'ad-management';
+        var onDashboard = activeModule !== 'categories' && activeModule !== 'news-entry' && activeModule !== 'news-management' && activeModule !== 'reporters' && activeModule !== 'user-management' && activeModule !== 'site-settings' && activeModule !== 'ad-management';
         var basicOpen = activeModule === 'categories' || activeModule === 'site-settings';
+        var usersOpen = activeModule === 'user-management';
+        var dashboardItem = '<li class="nav-item"><a class="nav-link' + (onDashboard ? ' active' : '') + '" href="' + urls.dashboard + '"><div class="d-flex align-items-center"><span class="nav-link-icon"><span data-feather="pie-chart"></span></span><span class="nav-link-text">Dashboard</span></div></a></li>';
+        var userItems = urls.userRoles.map(function (r) {
+            return '<li class="nav-item"><a class="nav-link' + (usersOpen && activeUserRole === r.key ? ' active' : '') + '" href="' + r.url + '"><div class="d-flex align-items-center"><span class="nav-link-text">' + r.label + '</span></div></a></li>';
+        }).join('');
+        if (limitedPortalUser) {
+            list.innerHTML = '';
+            list.insertAdjacentHTML('beforeend', dashboardItem);
+            list.insertAdjacentHTML('beforeend', '<li class="nav-item"><a class="nav-link' + (activeModule === 'news-entry' ? ' active' : '') + '" href="' + urls.news + '"><div class="d-flex align-items-center"><span class="nav-link-icon"><span data-feather="file-text"></span></span><span class="nav-link-text">News Entry</span></div></a></li>');
+            if (manageableUserRoleSlugs.length > 0) {
+                var limitedUserItems = urls.userRoles.filter(function (r) { return manageableUserRoleSlugs.indexOf(r.key) !== -1; }).map(function (r) {
+                    return '<li class="nav-item"><a class="nav-link' + (usersOpen && activeUserRole === r.key ? ' active' : '') + '" href="' + r.url + '"><div class="d-flex align-items-center"><span class="nav-link-text">' + r.label + '</span></div></a></li>';
+                }).join('');
+                list.insertAdjacentHTML('beforeend',
+                    '<li class="nav-item"><a class="nav-link' + (usersOpen ? ' active' : '') + '" href="#portal-user-management" role="button" data-bs-toggle="collapse" aria-expanded="' + (usersOpen ? 'true' : 'false') + '" aria-controls="portal-user-management">' +
+                        '<div class="d-flex align-items-center"><span class="nav-link-icon"><span data-feather="user-check"></span></span><span class="nav-link-text">User Management</span></div></a>' +
+                        '<div class="parent-wrapper"><ul class="nav collapse parent' + (usersOpen ? ' show' : '') + '" id="portal-user-management">' + limitedUserItems + '</ul></div></li>');
+            }
+            if (window.feather && typeof window.feather.replace === 'function') window.feather.replace({ width: '16px', height: '16px', 'aria-hidden': 'true' });
+            return true;
+        }
         list.innerHTML = '';
         list.insertAdjacentHTML('beforeend',
-            '<li class="nav-item"><a class="nav-link' + (onDashboard ? ' active' : '') + '" href="' + urls.dashboard + '">' +
-                '<div class="d-flex align-items-center"><span class="nav-link-icon"><span data-feather="pie-chart"></span></span><span class="nav-link-text">Dashboard</span></div></a></li>' +
+            dashboardItem +
             '<li class="nav-item"><a class="nav-link' + (basicOpen ? ' active' : '') + '" href="#portal-basic-setup" role="button" data-bs-toggle="collapse" aria-expanded="' + (basicOpen ? 'true' : 'false') + '" aria-controls="portal-basic-setup">' +
                 '<div class="d-flex align-items-center"><span class="nav-link-icon"><span data-feather="settings"></span></span><span class="nav-link-text">Basic Setup</span></div></a>' +
                 '<div class="parent-wrapper"><ul class="nav collapse parent' + (basicOpen ? ' show' : '') + '" id="portal-basic-setup"><li class="nav-item"><a class="nav-link' + (activeModule === 'categories' ? ' active' : '') + '" href="' + urls.categories + '"><div class="d-flex align-items-center"><span class="nav-link-text">Categories</span></div></a></li><li class="nav-item"><a class="nav-link' + (activeModule === 'site-settings' ? ' active' : '') + '" href="' + urls.siteSettings + '"><div class="d-flex align-items-center"><span class="nav-link-text">Portal Info</span></div></a></li></ul></div></li>' +
@@ -639,6 +681,9 @@
                 '<div class="d-flex align-items-center"><span class="nav-link-icon"><span data-feather="clipboard"></span></span><span class="nav-link-text">News Management</span></div></a></li>' +
             '<li class="nav-item"><a class="nav-link' + (activeModule === 'reporters' ? ' active' : '') + '" href="' + urls.reporters + '">' +
                 '<div class="d-flex align-items-center"><span class="nav-link-icon"><span data-feather="users"></span></span><span class="nav-link-text">Reporters</span></div></a></li>' +
+            '<li class="nav-item"><a class="nav-link' + (usersOpen ? ' active' : '') + '" href="#portal-user-management" role="button" data-bs-toggle="collapse" aria-expanded="' + (usersOpen ? 'true' : 'false') + '" aria-controls="portal-user-management">' +
+                '<div class="d-flex align-items-center"><span class="nav-link-icon"><span data-feather="user-check"></span></span><span class="nav-link-text">User Management</span></div></a>' +
+                '<div class="parent-wrapper"><ul class="nav collapse parent' + (usersOpen ? ' show' : '') + '" id="portal-user-management">' + userItems + '</ul></div></li>' +
             '<li class="nav-item"><a class="nav-link' + (activeModule === 'ad-management' ? ' active' : '') + '" href="' + urls.ads + '">' +
                 '<div class="d-flex align-items-center"><span class="nav-link-icon"><span data-feather="dollar-sign"></span></span><span class="nav-link-text">Ad Management</span></div></a></li>'
         );

@@ -63,3 +63,11 @@ so it covers databases where the owner row was created during the same migration
 The refreshed `view_news_common_info` keeps one row per news item and adds article detail, cover/media paths,
 type/category labels, reporter names, and publisher/approver names. Run `php artisan tenants:migrate` to apply
 the backfill and recreate the view in every existing tenant; new tenant provisioning uses the same view definition.
+
+## User Management (Editor / Desk Reporter / Reporter / Opinion Writer)
+
+`2026_12_09_000001_add_user_profile_fields.sql` adds the profile fields of the User Management module to the tenant
+`users` table: `user_emails` and `user_phones` (JSON arrays; the first entry is also kept in `email` / `user_mobile`),
+`user_description`, `user_image_path` and the meta fields (`meta_title`, `meta_description`, `meta_keywords`,
+`meta_image_path`). The role is the existing `user_type` column: 1 owner, 2 editor, 4 desk reporter, 5 reporter,
+6 opinion writer (3 = older "Staff" role). Run `php artisan tenants:migrate`.

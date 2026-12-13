@@ -64,7 +64,7 @@ class PortalSeedDemo extends Command
         }
         $count = $this->seedNews($db, $categoryIds);
 
-        $this->info("Done for \"{$portal->portal_name}\": " . count($categoryIds) . ' categories, site settings, ' . $count . ' new news added.');
+        $this->info("Done for \"{$portal->portal_name}\": " . count($categoryIds) . ' top-level categories with demo sub-categories, site settings, ' . $count . ' new news added.');
         $this->line('Check:  /news/management  and  /api/v1/site-settings');
 
         return self::SUCCESS;
@@ -148,6 +148,7 @@ class PortalSeedDemo extends Command
     private function seedCategories($db): array
     {
         $ids = [];
+        $position = (int) $db->table('categories')->whereNull('parent_id')->max('sort_order');
         foreach ($this->catalog() as [$key, $name, $en, $desk, $headlines]) {
             $existing = $db->table('categories')->where('level', 1)->where(fn ($q) => $q->where('key_name', $key)->orWhere('name', $name))->first();
             if ($existing) {
@@ -155,15 +156,68 @@ class PortalSeedDemo extends Command
                     $db->table('categories')->where('id', $existing->id)->update(['status' => 1]);
                 }
                 $ids[$key] = (int) $existing->id;
-                continue;
+                if ((int) ($existing->sort_order ?? 0) === 0) {
+                    $db->table('categories')->where('id', $existing->id)->update(['sort_order' => ++$position]);
+                } else {
+                    $position = max($position, (int) $existing->sort_order);
+                }
+            } else {
+                $ids[$key] = (int) $db->table('categories')->insertGetId([
+                    'parent_id' => null, 'level' => 1, 'sort_order' => ++$position,
+                    'title' => $name, 'name' => $name, 'en_name' => $en, 'key_name' => $key,
+                    'keywords' => $name . ', ' . $en, 'description' => $name . ' বিভাগের সর্বশেষ খবর',
+                    'status' => 1, 'creator' => 0, 'header_visibility' => 1, 'footer_visibility' => 1,
+                ]);
             }
-            $ids[$key] = (int) $db->table('categories')->insertGetId([
-                'parent_id' => null, 'level' => 1, 'title' => $name, 'name' => $name, 'en_name' => $en, 'key_name' => $key,
-                'keywords' => $name . ', ' . $en, 'description' => $name . ' বিভাগের সর্বশেষ খবর', 'status' => 1, 'creator' => 0,
-            ]);
+            $this->seedSubcategories($db, $ids[$key], $key);
         }
 
         return $ids;
+    }
+
+    private function seedSubcategories($db, int $parentId, string $parentKey): void
+    {
+        $catalog = [
+            'bangladesh' => [['capital', 'রাজধানী', 'Capital'], ['district', 'জেলা', 'District']],
+            'politics' => [['parliament', 'সংসদ', 'Parliament'], ['election', 'নির্বাচন', 'Election']],
+            'world' => [['india', 'ভারত', 'India'], ['asia', 'এশিয়া', 'Asia']],
+            'business' => [['economy', 'অর্থনীতি', 'Economy'], ['share_market', 'শেয়ারবাজার', 'Share Market']],
+            'opinion' => [['editorial', 'সম্পাদকীয়', 'Editorial'], ['column', 'কলাম', 'Column']],
+            'sports' => [['cricket', 'ক্রিকেট', 'Cricket'], ['football', 'ফুটবল', 'Football']],
+            'entertainment' => [['cinema', 'চলচ্চিত্র', 'Cinema'], ['music', 'সংগীত', 'Music']],
+            'jobs' => [['recruitment', 'নিয়োগ', 'Recruitment'], ['career', 'ক্যারিয়ার', 'Career']],
+            'lifestyle' => [['travel', 'ভ্রমণ', 'Travel'], ['wellness', 'সুস্থতা', 'Wellness']],
+            'education' => [['admission', 'ভর্তি', 'Admission'], ['exams', 'পরীক্ষা', 'Exams']],
+            'technology' => [['artificial_intelligence', 'কৃত্রিম বুদ্ধিমত্তা', 'Artificial Intelligence'], ['cyber_security', 'সাইবার নিরাপত্তা', 'Cyber Security']],
+            'gadgets' => [['smartphones', 'স্মার্টফোন', 'Smartphones'], ['laptops', 'ল্যাপটপ', 'Laptops']],
+        ];
+        $position = (int) $db->table('categories')->where('parent_id', $parentId)->max('sort_order');
+
+        foreach ($catalog[$parentKey] ?? [] as [$key, $name, $en]) {
+            $existing = $db->table('categories')->where('parent_id', $parentId)->where('key_name', $key)->first();
+            if ($existing) {
+                $updates = [];
+                if ((int) $existing->status !== 1) {
+                    $updates['status'] = 1;
+                }
+                if ((int) ($existing->sort_order ?? 0) === 0) {
+                    $updates['sort_order'] = ++$position;
+                } else {
+                    $position = max($position, (int) $existing->sort_order);
+                }
+                if ($updates) {
+                    $db->table('categories')->where('id', $existing->id)->update($updates);
+                }
+                continue;
+            }
+
+            $db->table('categories')->insert([
+                'parent_id' => $parentId, 'level' => 2, 'sort_order' => ++$position,
+                'title' => $name, 'name' => $name, 'en_name' => $en, 'key_name' => $key,
+                'keywords' => $name . ', ' . $en, 'description' => $name . ' বিভাগ',
+                'status' => 1, 'creator' => 0, 'header_visibility' => 1, 'footer_visibility' => 1,
+            ]);
+        }
     }
 
     private function seedSettings($db): void

@@ -13,6 +13,7 @@ const props = defineProps({
   newsTypes: { type: Array, default: () => [] },
   statusOptions: { type: Object, default: () => ({}) },
   defaultStatus: { type: [Number, String], required: true },
+  canAutoPublish: { type: Boolean, default: true },
 })
 
 let activeRoot = null
@@ -136,7 +137,8 @@ onBeforeUnmount(() => {
    <div class="col-md-4"><label class="form-label">Sub-sub category</label><select class="form-select" name="cat_child_2" data-cat-level="3" disabled><option value="">Choose sub-sub category</option></select><div class="invalid-feedback"></div></div>
   </div></div></div>
   <div class="card mb-3"><div class="card-header"><h4 class="card-title mb-0">News info</h4></div><div class="card-body"><div class="row g-3">
-   <div class="col-md-4"><label class="form-label">News status</label><select class="form-select" name="news_status"><option v-for="(label, key) in statusOptions" :key="key" :value="key" :selected="String(key) === String(defaultStatus)">{{ label }}</option></select><div class="invalid-feedback"></div></div>
+   <div v-if="canAutoPublish" class="col-md-4"><label class="form-label">News status</label><select class="form-select" name="news_status"><option v-for="(label, key) in statusOptions" :key="key" :value="key" :selected="String(key) === String(defaultStatus)">{{ label }}</option></select><div class="invalid-feedback"></div></div>
+   <input v-else type="hidden" name="news_status" value="7">
    <div class="col-md-4"><label class="form-label">News type</label><select class="form-select" name="news_type"><option v-for="type in newsTypes" :key="type.news_type_id" :value="type.news_type_id">{{ type.type_name }}</option></select><div class="invalid-feedback"></div></div>
    <div class="col-md-4"><label class="form-label">News caption</label><input class="form-control" name="headline_tag" maxlength="100"><div class="invalid-feedback"></div></div>
    <div class="col-12"><label class="form-label">Heading <span class="text-danger">*</span></label><input class="form-control" name="news_headline" maxlength="250" required><div class="invalid-feedback"></div></div>

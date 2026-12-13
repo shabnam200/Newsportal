@@ -19,6 +19,8 @@ use App\Http\Controllers\PortalBillingController;
 use App\Http\Controllers\PortalSiteSettingsController;
 use App\Http\Controllers\PortalUserController;
 use App\Http\Controllers\ReporterController;
+use App\Http\Controllers\UserManagementController;
+use App\Services\PortalUserService;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/media/{path}', [ImageResizeController::class, 'show'])->where('path', '.*')->name('media.show');
@@ -52,6 +54,17 @@ Route::middleware(['portal.auth', 'portal.log'])->group(function () {
     Route::post('/users', [PortalUserController::class, 'store'])->name('users.store');
     Route::put('/users/{id}', [PortalUserController::class, 'update'])->whereNumber('id')->name('users.update');
     Route::post('/users/{id}/toggle', [PortalUserController::class, 'toggle'])->whereNumber('id')->name('users.toggle');
+
+    // User Management: Editor, Desk Reporter, Reporter, Opinion Writer. One page, one `users` table; the role (user_type) tells them apart.
+    Route::get('/user-management', [UserManagementController::class, 'home'])->name('user-management.home');
+    Route::get('/user-management/{role}', [UserManagementController::class, 'index'])
+        ->where('role', implode('|', array_keys(PortalUserService::PROFILE_ROLES)))->name('user-management.index');
+    Route::post('/user-management/{role}', [UserManagementController::class, 'store'])
+        ->where('role', implode('|', array_keys(PortalUserService::PROFILE_ROLES)))->name('user-management.store');
+    Route::put('/user-management/{role}/{id}', [UserManagementController::class, 'update'])
+        ->where('role', implode('|', array_keys(PortalUserService::PROFILE_ROLES)))->whereNumber('id')->name('user-management.update');
+    Route::post('/user-management/{role}/{id}/toggle', [UserManagementController::class, 'toggle'])
+        ->where('role', implode('|', array_keys(PortalUserService::PROFILE_ROLES)))->whereNumber('id')->name('user-management.toggle');
 
     Route::get('/site-settings', [PortalSiteSettingsController::class, 'edit'])->name('site-settings.edit');
     Route::post('/site-settings', [PortalSiteSettingsController::class, 'update'])->name('site-settings.update');

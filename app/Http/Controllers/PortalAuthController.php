@@ -6,10 +6,13 @@ use App\Models\Portal;
 use App\Services\ActivityMonitor;
 use App\Services\SubscriptionService;
 use App\Services\TenantProvisioner;
+use App\Services\PortalUserService;
 use Inertia\Inertia;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Throwable;
 
@@ -67,12 +70,38 @@ class PortalAuthController extends Controller
         $mobile = Portal::normalizeMobile($data['editor_mobile']);
         $keep = $request->only('editor_mobile');
 
-        // The mobile number is the login id. Older data may hold the same number under more than one
-        // portal name, so the password decides which portal this is.
+        // Portal owners continue to authenticate against the portal account. Staff credentials are
+        // resolved through the main user index, then checked against that portal's tenant row.
         $portal = Portal::where('editor_mobile', $mobile)
             ->whereNotNull('password')
             ->get()
             ->first(fn (Portal $p) => Hash::check($data['password'], $p->password));
+
+        $tenantUser = null;
+        if (!$portal && Schema::hasColumn('users', 'portal_id') && Schema::hasColumn('users', 'tenant_user_id')) {
+            $links = DB::table('users')->where('user_mobile', $mobile)
+                ->whereIn('user_type', PortalUserService::profileRoleIds())
+                ->whereNotNull('portal_id')->whereNotNull('tenant_user_id')->get();
+
+            foreach ($links as $link) {
+                $staffPortal = Portal::find($link->portal_id);
+                if (!$staffPortal || !$staffPortal->isActive() || !$staffPortal->isProvisioned()) {
+                    continue;
+                }
+
+                \App\Services\TenantManager::connect($staffPortal);
+                $candidate = DB::connection('tenant')->table('users')
+                    ->where('id', $link->tenant_user_id)->where('user_mobile', $mobile)
+                    ->whereIn('user_type', PortalUserService::profileRoleIds())->first();
+
+                if ($candidate && (int) $candidate->activated === 1 && !(bool) $candidate->banned
+                    && Hash::check($data['password'], (string) $candidate->password)) {
+                    $portal = $staffPortal;
+                    $tenantUser = $candidate;
+                    break;
+                }
+            }
+        }
 
         if (!$portal) {
             $known = Portal::where('editor_mobile', $mobile)->first();
@@ -120,7 +149,7 @@ class PortalAuthController extends Controller
             }
         }
 
-        return $this->enter($request, $portal, $monitor);
+        return $this->enter($request, $portal, $monitor, $tenantUser);
     }
 
     /**
@@ -211,7 +240,7 @@ class PortalAuthController extends Controller
 
     public function logout(Request $request)
     {
-        $request->session()->forget('portal_id');
+        $request->session()->forget(['portal_id', 'portal_user_id', 'portal_user_type', 'portal_login_key']);
         $request->session()->regenerate();
         $request->session()->regenerateToken();
 
@@ -219,13 +248,19 @@ class PortalAuthController extends Controller
     }
 
     /** Start the portal session and open the dashboard. */
-    private function enter(Request $request, Portal $portal, ActivityMonitor $monitor): RedirectResponse
+    private function enter(Request $request, Portal $portal, ActivityMonitor $monitor, ?object $tenantUser = null): RedirectResponse
     {
         $portal->last_login_at = now();
         $portal->save();
 
         $request->session()->regenerate();
         $request->session()->put('portal_id', $portal->id);
+        if ($tenantUser) {
+            $request->session()->put('portal_user_id', (int) $tenantUser->id);
+            $request->session()->put('portal_user_type', (int) $tenantUser->user_type);
+        } else {
+            $request->session()->forget(['portal_user_id', 'portal_user_type']);
+        }
         $request->session()->put('portal_login_key', (string) Str::uuid());
         $monitor->log($request, $portal, 'login', 302);
 

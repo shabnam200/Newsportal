@@ -18,13 +18,21 @@ class NewsEntryController extends Controller
 {
     public function create(Request $request, SubscriptionService $subs, PortalBillingController $billing)
     {
+
+
+
         $types = DB::connection('tenant')->table('news_type_info')->where('type_status', 1)
             ->orderBy('news_type_id')->get(['news_type_id', 'type_name']);
+        $portalUser = $request->attributes->get('portalUser');
+        $canAutoPublish = !$portalUser
+            || (int) $portalUser->user_type === \App\Services\PortalUserService::ROLE_EDITOR
+            || (bool) ($portalUser->can_auto_publish ?? false);
 
         return Inertia::render('Portal/NewsEntry', [
             'newsTypes' => $types,
             'statusOptions' => config('news.status'),
             'defaultStatus' => config('news.default_status'),
+            'canAutoPublish' => $canAutoPublish,
             'categoriesUrl' => route('categories.data'),
             'reportersUrl' => route('news.reporters'),
             'reportersManagementUrl' => route('reporters.index'),
@@ -53,12 +61,13 @@ class NewsEntryController extends Controller
         $db = DB::connection('tenant');
         $portal = $request->attributes->get('portal');
         $portalId = (int) $portal->id;
-        // Portal login identifies the owner; resolve that account in this tenant DB.
-        // Never use a central users-table id for a tenant-owned news record.
-        $publisherId = (int) ($db->table('users')
-            ->where('user_mobile', $portal->editor_mobile)
-            ->where('user_type', 1)
-            ->value('id') ?? 0);
+        // News publisher IDs are tenant-local. A staff login publishes under its own tenant user ID;
+        // the owner login keeps using the portal owner row. Never write the central user ID here.
+        $portalUser = $request->attributes->get('portalUser');
+        $publisherId = $portalUser
+            ? (int) $portalUser->id
+            : (int) ($db->table('users')->where('user_mobile', $portal->editor_mobile)
+                ->where('user_type', 1)->value('id') ?? 0);
         if ($publisherId < 1) {
             return response()->json(['message' => 'The portal publisher account is not ready. Please contact support.'], 503);
         }
@@ -79,6 +88,15 @@ class NewsEntryController extends Controller
             'seo_image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp,gif,bmp', 'max:5120'],
         ]);
         $data = $validator->validate();
+        // Reporters and opinion staff submit drafts for editorial approval unless a later
+        // per-user auto-publish permission explicitly allows publication.
+        if ($portalUser && in_array((int) $portalUser->user_type, [
+            \App\Services\PortalUserService::ROLE_DESK_REPORTER,
+            \App\Services\PortalUserService::ROLE_REPORTER,
+            \App\Services\PortalUserService::ROLE_OPINION_WRITER,
+        ], true) && !(bool) ($portalUser->can_auto_publish ?? false)) {
+            $data['news_status'] = 7;
+        }
         $cat = $db->table('categories')->where('id', $data['cat_id'])->where('level', 1)->where('status', 1)->first();
         if (!$cat) $validator->errors()->add('cat_id', 'Choose an active category.');
         if (!empty($data['cat_child_1'])) {
