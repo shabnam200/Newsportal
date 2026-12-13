@@ -147,7 +147,8 @@ function initials(name) {
         <h4 class="card-title mb-0">{{ editingId ? `Edit ${editingUser?.role?.toLocaleLowerCase() || roleLabel.toLocaleLowerCase()}` : `Add ${roleLabel.toLocaleLowerCase()}` }}</h4>
         <button class="btn-close" type="button" aria-label="Close" @click="resetForm"></button>
       </div>
-      <form class="card-body" @submit.prevent="submit">
+      <form class="um-modal-form" @submit.prevent="submit">
+      <div class="card-body um-modal-body">
         <div class="row g-3">
           <div class="col-md-8">
             <label class="form-label" for="um-name">Name <span class="text-danger">*</span></label>
@@ -165,14 +166,6 @@ function initials(name) {
             <input id="um-password-confirmation" v-model="form.password_confirmation" class="form-control" type="password" minlength="6" maxlength="100" :required="Boolean(form.password)" autocomplete="new-password">
             <div v-if="form.errors.password_confirmation" class="invalid-feedback d-block">{{ form.errors.password_confirmation }}</div>
           </div>
-          <div v-if="canGrantPublish && ['desk-reporter', 'reporter', 'opinion-writer'].includes(roleKey)" class="col-12">
-            <div class="form-check">
-              <input id="um-auto-publish" v-model="form.can_auto_publish" class="form-check-input" type="checkbox" :true-value="true" :false-value="false">
-              <label class="form-check-label" for="um-auto-publish">Allow this user to publish news directly</label>
-            </div>
-            <div class="form-text">When off, their news is saved as a draft for an editor or owner to review.</div>
-          </div>
-
           <div class="col-md-6">
             <label class="form-label">Phone numbers <span class="text-danger">*</span></label>
             <div v-for="(phone, index) in form.phones" :key="`phone-${index}`" class="mb-2">
@@ -247,12 +240,22 @@ function initials(name) {
             <div class="form-text">A blank title uses the person's name and Portal Info title. Blank description, keywords, and image use Portal Info defaults.</div>
           </div>
         </div>
-        <div class="d-flex justify-content-end gap-2 mt-4">
-          <button class="btn btn-phoenix-secondary" type="button" @click="resetForm">Cancel</button>
-          <button class="btn btn-primary" type="submit" :disabled="form.processing || !canSave">
-            <span v-if="form.processing" class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>
-            {{ editingId ? 'Save changes' : `Add ${roleLabel.toLocaleLowerCase()}` }}
-          </button>
+      </div>
+        <div class="um-modal-footer">
+          <div v-if="canGrantPublish && ['desk-reporter', 'reporter', 'opinion-writer'].includes(roleKey)" class="um-publish-option">
+            <div class="form-check">
+              <input id="um-auto-publish" v-model="form.can_auto_publish" class="form-check-input" type="checkbox" :true-value="true" :false-value="false">
+              <label class="form-check-label" for="um-auto-publish">Allow this user to publish news directly</label>
+            </div>
+            <div class="form-text">When off, their news is saved as a draft for an editor or owner to review.</div>
+          </div>
+          <div class="d-flex justify-content-end gap-2 ms-auto">
+            <button class="btn btn-phoenix-secondary" type="button" @click="resetForm">Cancel</button>
+            <button class="btn btn-primary" type="submit" :disabled="form.processing || !canSave">
+              <span v-if="form.processing" class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>
+              {{ editingId ? 'Save changes' : `Add ${roleLabel.toLocaleLowerCase()}` }}
+            </button>
+          </div>
         </div>
       </form>
     </div>
@@ -334,8 +337,13 @@ function initials(name) {
 .um-search { width: 19rem; flex: 0 1 19rem; }
 .um-add-button { flex: 0 0 auto; }
 .um-modal-backdrop { position: fixed; inset: 0; z-index: 1080; display: flex; align-items: center; justify-content: center; padding: 1.25rem; overflow-y: auto; background: rgba(15, 23, 42, .55); }
-.um-modal { width: min(100%, 64rem); max-height: calc(100vh - 2.5rem); overflow-y: auto; margin: auto; box-shadow: 0 1rem 3rem rgba(0, 0, 0, .2); }
+.um-modal { width: min(100%, 64rem); height: min(90vh, calc(100vh - 2.5rem)); max-height: calc(100vh - 2.5rem); display: flex; flex-direction: column; overflow: hidden; margin: auto; box-shadow: 0 1rem 3rem rgba(0, 0, 0, .2); }
 .um-modal > .card-header { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; background: var(--phoenix-emphasis-bg, #fff); }
+.um-modal-form { min-height: 0; display: flex; flex: 1 1 auto; flex-direction: column; }
+.um-modal-body { min-height: 0; flex: 1 1 auto; overflow-y: auto; }
+.um-modal-footer { flex: 0 0 auto; display: flex; align-items: center; gap: 1rem; padding: 1rem 1.25rem; border-top: 1px solid var(--phoenix-border-color, #e3e6ed); background: var(--phoenix-emphasis-bg, #fff); }
+.um-publish-option { min-width: 0; }
+.um-publish-option .form-text { margin-left: 1.5rem; }
 .um-preview { display: block; max-width: 220px; max-height: 120px; object-fit: contain; }
 .um-table th { padding: .6rem .75rem; white-space: nowrap; font-size: .75rem; letter-spacing: .04em; text-transform: uppercase; color: var(--phoenix-tertiary-color); border-bottom-width: 1px; }
 .um-table td { padding: .55rem .75rem; vertical-align: middle; line-height: 1.3; }
@@ -349,5 +357,7 @@ function initials(name) {
   .um-table { min-width: 52rem; }
   .um-list-controls { width: 100%; }
   .um-search { width: auto; min-width: 0; flex: 1 1 auto; }
+  .um-modal-footer { align-items: stretch; flex-direction: column; }
+  .um-modal-footer .d-flex { margin-left: 0 !important; }
 }
 </style>

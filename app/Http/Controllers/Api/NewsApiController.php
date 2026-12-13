@@ -231,6 +231,15 @@ class NewsApiController extends Controller
 
         if (!$news) return $this->notFound('Published news was not found.');
 
+        // Keep the existing tenant news_reader_info aggregate in sync with
+        // successful article-detail reads. The table's news_id primary key
+        // makes this increment atomic and creates the first count when needed.
+        $db->statement(
+            'INSERT INTO `news_reader_info` (`news_id`, `news_reader`) VALUES (?, 1) '
+            . 'ON DUPLICATE KEY UPDATE `news_reader` = `news_reader` + 1',
+            [$newsId]
+        );
+
         $reporters = $db->table('news_writer_info as w')
             ->join('reporters as r', DB::raw('r.id'), '=', DB::raw('CAST(w.author_ids AS UNSIGNED)'))
             ->where('w.news_id', $newsId)->where('w.writer_type', 1)

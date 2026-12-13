@@ -9,6 +9,7 @@ use App\Services\TenantManager;
 use Closure;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
 
@@ -74,6 +75,31 @@ class AuthenticatePortalApiToken
 
         TenantManager::connect($portal);
         $request->attributes->set('portal', $portal);
+
+        // Public frontend reads count one visit per client fingerprint, restarting
+        // only after five minutes without any API activity.
+        if ($request->isMethod('GET')) {
+            $visitorId = $request->header('X-Visitor-Session');
+            $fingerprint = is_string($visitorId) && trim($visitorId) !== ''
+                ? 'session:' . trim($visitorId)
+                : 'client:' . (string) $request->ip() . '|' . (string) $request->userAgent();
+            $visitKey = 'portal-visitor:' . $portal->id . ':' . hash('sha256', $fingerprint);
+            $newVisit = Cache::add($visitKey, true, now()->addMinutes(5));
+            Cache::put($visitKey, true, now()->addMinutes(5));
+
+            if ($newVisit) {
+                $today = now()->toDateString();
+                $tenantDb = DB::connection('tenant');
+                $updated = $tenantDb->table('daily_visitor_info')->where('day_date', $today)->increment('day_visitor');
+                if (!$updated) {
+                    $tenantDb->table('daily_visitor_info')->insert([
+                        'day_date' => $today,
+                        'day_visitor' => 1,
+                        'day_doc' => $today,
+                    ]);
+                }
+            }
+        }
 
         // Remember the last use (at most once a minute, so reads do not turn into writes).
         if (!$portal->api_token_last_used_at || $portal->api_token_last_used_at->lt(now()->subMinute())) {
