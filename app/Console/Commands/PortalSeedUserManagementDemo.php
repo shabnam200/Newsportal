@@ -106,13 +106,113 @@ class PortalSeedUserManagementDemo extends Command
             $created++;
         }
 
+        $requestNewsId = $this->seedNewsRequestDemo($tenant);
+
         $this->info("Demo users ready for {$portal->portal_name}: {$created} created, {$skipped} already present.");
         $this->line('Login: use each listed mobile number with password ' . $password);
         foreach ($definitions as [$name, $role, $mobile]) {
             $this->line(str_pad($role, 17) . $mobile . '  ' . $name);
         }
         $this->line('Demo Reporter has direct publishing enabled; the other two reporter roles save drafts.');
+        $this->line("Pending News Request demo story ready: ID {$requestNewsId}. Log in as desk-reporter to review it.");
 
         return self::SUCCESS;
+    }
+
+    private function seedNewsRequestDemo($tenant): int
+    {
+        $submitter = $tenant->table('users')
+            ->where('user_type', PortalUserService::ROLE_OPINION_WRITER)
+            ->where('can_auto_publish', 0)
+            ->orderBy('id')->first();
+        if (!$submitter) {
+            throw new \RuntimeException('A demo Opinion Writer without auto-publish permission is required.');
+        }
+
+        $category = $tenant->table('categories')->where('level', 1)->where('status', 1)->orderBy('id')->first();
+        if (!$category) {
+            $position = (int) $tenant->table('categories')->whereNull('parent_id')->max('sort_order');
+            $categoryId = (int) $tenant->table('categories')->insertGetId([
+                'parent_id' => null, 'level' => 1, 'sort_order' => $position + 1,
+                'title' => 'Demo', 'name' => 'Demo', 'en_name' => 'Demo', 'key_name' => 'demo-news-request',
+                'keywords' => 'Demo news request', 'description' => 'Demo category for the News Request workflow.',
+                'status' => 1, 'creator' => 0, 'header_visibility' => 1, 'footer_visibility' => 1,
+            ]);
+        } else {
+            $categoryId = (int) $category->id;
+        }
+
+        $newsTypeId = (int) $tenant->table('news_type_info')->where('type_status', 1)
+            ->orderBy('news_type_id')->value('news_type_id');
+        if ($newsTypeId < 1) {
+            throw new \RuntimeException('No active news type exists in this tenant.');
+        }
+
+        $reporterName = trim((string) ($submitter->user_full_name ?? '')) ?: 'Demo Opinion Writer';
+        $reporterId = (int) ($tenant->table('reporters')->where('name', $reporterName)->value('id') ?? 0);
+        if ($reporterId < 1) {
+            $reporterId = (int) $tenant->table('reporters')->insertGetId(['name' => $reporterName]);
+        }
+
+        $sourceLink = 'https://example.com/demo-news-request';
+        $existingNewsId = (int) ($tenant->table('news_info')->where('news_source_link', $sourceLink)->value('news_id') ?? 0);
+        $zone = $tenant->table('app_config')->value('time_zone') ?: 'Asia/Dhaka';
+        $now = now($zone);
+        $headline = 'Demo News Request: pending editorial review';
+        $brief = 'A sample story submitted by an Opinion Writer with auto publish disabled.';
+        $body = '<div class="news-section" data-section="1"><p>This sample story is waiting in the News Request queue. Approve it to publish, or reject it to keep it as a draft.</p></div>';
+
+        return (int) $tenant->transaction(function () use ($tenant, $submitter, $categoryId, $newsTypeId, $reporterId, $reporterName, $sourceLink, $existingNewsId, $now, $headline, $brief, $body) {
+            if ($existingNewsId > 0) {
+                $newsId = $existingNewsId;
+                $tenant->table('news_common_info')->where('news_id', $newsId)->update([
+                    'news_status' => 7,
+                    'news_publisher' => $submitter->id,
+                    'news_approver' => 0,
+                    'news_mod_date' => $now->toDateString(),
+                    'news_mod_time' => $now->format('H:i:s'),
+                ]);
+            } else {
+                $newsId = (int) $tenant->table('news_common_info')->insertGetId([
+                    'news_headline' => $headline, 'headline_tag' => 'Demo Request', 'news_details_brief' => $brief,
+                    'news_reporter' => mb_substr($reporterName, 0, 100), 'author_id' => $reporterId, 'img_ext' => '',
+                    'cat_id' => $categoryId, 'cat_child_1' => 0, 'cat_child_2' => 0, 'page_id' => null,
+                    'news_status' => 7, 'news_type' => $newsTypeId, 'spc_type' => 0, 'catStatus' => 1, 'latestStatus' => 1,
+                    'news_pub_date' => $now->toDateString(), 'news_pub_time' => $now->format('H:i:s'),
+                    'news_mod_date' => $now->toDateString(), 'news_mod_time' => $now->format('H:i:s'),
+                    'news_publisher' => $submitter->id, 'news_approver' => 0,
+                ]);
+                $tenant->table('news_info')->insert([
+                    'news_id' => $newsId, 'news_slug' => 'demo-news-request-' . $newsId,
+                    'news_sub_headline' => 'Sample story for the editorial approval flow', 'news_details' => $body,
+                    'img_caption' => '', 'video_link' => null, 'video_caption' => null, 'audio_link' => null,
+                    'audio_caption' => null, 'news_source' => 'News Request Demo', 'news_source_link' => $sourceLink,
+                    'news_area' => null, 'news_zone' => null, 'copy_protection_status' => 0,
+                    'division_id' => null, 'district_id' => null, 'upazila_id' => null,
+                ]);
+                $tenant->table('news_writer_info')->insert([
+                    'news_id' => $newsId, 'writer_type' => 1, 'author_ids' => $reporterId, 'author_name' => $reporterName,
+                ]);
+                $tenant->table('news_seo_info')->insert([
+                    'news_id' => $newsId, 'seo_title' => $headline, 'seo_keyword' => 'demo, news request',
+                    'seo_description' => $brief, 'seo_image_path' => null,
+                ]);
+            }
+
+            $request = $tenant->table('news_requests')->where('news_id', $newsId)->first();
+            $requestValues = [
+                'submitted_by' => $submitter->id, 'status' => 'pending', 'reviewed_by' => null,
+                'reviewed_at' => null, 'updated_at' => $now,
+            ];
+            if ($request) {
+                $tenant->table('news_requests')->where('news_id', $newsId)->update($requestValues);
+            } else {
+                $tenant->table('news_requests')->insert($requestValues + [
+                    'news_id' => $newsId, 'created_at' => $now,
+                ]);
+            }
+
+            return $newsId;
+        });
     }
 }
