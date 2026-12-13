@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en-US" dir="ltr" data-navigation-type="default" data-navbar-horizontal-shape="default" class="{{ in_array(($module ?? null), ['categories', 'news-entry', 'news-management', 'reporters', 'user-management', 'site-settings', 'ad-management'], true) ? 'portal-module-page' : '' }}">
+<html lang="en-US" dir="ltr" data-navigation-type="default" data-navbar-horizontal-shape="default" class="{{ in_array(($module ?? null), ['categories', 'news-entry', 'news-management', 'news-requests', 'reporters', 'user-management', 'site-settings', 'ad-management'], true) ? 'portal-module-page' : '' }}">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -60,7 +60,7 @@
     <script src="{{ asset('vendors/simplebar/simplebar.min.js') }}"></script>
     <script src="{{ asset('assets/js/config.js') }}"></script>
     <link href="{{ asset('vendors/choices/choices.min.css') }}" rel="stylesheet">
-    @unless (in_array(($module ?? null), ['categories', 'news-entry', 'news-management', 'reporters', 'user-management', 'site-settings', 'ad-management'], true))
+    @unless (in_array(($module ?? null), ['categories', 'news-entry', 'news-management', 'news-requests', 'reporters', 'user-management', 'site-settings', 'ad-management'], true))
         <link href="{{ asset('vendors/dhtmlx-gantt/dhtmlxgantt.css') }}" rel="stylesheet">
         <link href="{{ asset('vendors/flatpickr/flatpickr.min.css') }}" rel="stylesheet">
     @endunless
@@ -86,7 +86,7 @@
     <script>window.portalAssetBase = @json(rtrim(asset(''), '/'));</script>
     @vite('v1.23.0/src/project-management.js')
     @vite('resources/js/app.js')
-    @if (($inertiaPage ?? false) || in_array(($module ?? null), ['categories', 'news-entry', 'reporters', 'user-management', 'site-settings'], true))
+    @if (($inertiaPage ?? false) || in_array(($module ?? null), ['categories', 'news-entry', 'news-management', 'news-requests', 'reporters', 'user-management', 'site-settings'], true))
         @inertiaHead
     @endif
 </head>
@@ -100,6 +100,10 @@
     $b = $billing ?? null;
     // Owner and Editor share the full panel; Desk Reporter / Reporter / Opinion Writer get a customised one.
     $limitedStaff = !empty($portalUser) && (int) $portalUser->user_type !== \App\Services\PortalUserService::ROLE_EDITOR;
+    $canReviewNews = empty($portalUser) || in_array((int) $portalUser->user_type, [
+        \App\Services\PortalUserService::ROLE_EDITOR,
+        \App\Services\PortalUserService::ROLE_DESK_REPORTER,
+    ], true);
     $methods = config('billing.methods');
     $reopen = old('_form');
     $isTrialSubscription = (bool) data_get($subscriptionInfo ?? [], 'subscription.package.is_trial', true);
@@ -283,7 +287,7 @@
 @endif{{-- end owner-only toasts / banner: #app and the Inertia root below must render for EVERY user --}}
 
 <div id="app"></div>
-@if (($inertiaPage ?? false) || in_array(($module ?? null), ['categories', 'news-entry', 'reporters', 'user-management', 'site-settings'], true))
+@if (($inertiaPage ?? false) || in_array(($module ?? null), ['categories', 'news-entry', 'news-management', 'news-requests', 'reporters', 'user-management', 'site-settings'], true))
     @inertia('portal-inertia')
 @endif
 
@@ -634,6 +638,7 @@
         categories: @json(route('categories.index')),
         news: @json(route('news.create')),
         newsManagement: @json(route('news.index')),
+        newsRequests: @json(route('news-requests.index')),
         reporters: @json(route('reporters.index')),
         userRoles: [
             { key: 'editor', label: 'Editors', url: @json(route('user-management.index', 'editor')) },
@@ -648,17 +653,29 @@
     var place = function () {
         var list = document.querySelector('#navbarVerticalNav');
         if (!list) return false;
-        var onDashboard = activeModule !== 'categories' && activeModule !== 'news-entry' && activeModule !== 'news-management' && activeModule !== 'reporters' && activeModule !== 'user-management' && activeModule !== 'site-settings' && activeModule !== 'ad-management';
+        var onDashboard = activeModule !== 'categories' && activeModule !== 'news-entry' && activeModule !== 'news-management' && activeModule !== 'news-requests' && activeModule !== 'reporters' && activeModule !== 'user-management' && activeModule !== 'site-settings' && activeModule !== 'ad-management';
         var basicOpen = activeModule === 'categories' || activeModule === 'site-settings';
+        var newsOpen = activeModule === 'news-entry' || activeModule === 'news-management' || activeModule === 'news-requests';
+        var canReviewNews = @json($canReviewNews);
         var usersOpen = activeModule === 'user-management';
         var dashboardItem = '<li class="nav-item"><a class="nav-link' + (onDashboard ? ' active' : '') + '" href="' + urls.dashboard + '"><div class="d-flex align-items-center"><span class="nav-link-icon"><span data-feather="pie-chart"></span></span><span class="nav-link-text">Dashboard</span></div></a></li>';
+        var newsItems = '<li class="nav-item"><a class="nav-link' + (activeModule === 'news-entry' ? ' active' : '') + '" href="' + urls.news + '"><div class="d-flex align-items-center"><span class="nav-link-text">News Entry</span></div></a></li>';
+        if (!limitedPortalUser) {
+            newsItems += '<li class="nav-item"><a class="nav-link' + (activeModule === 'news-management' ? ' active' : '') + '" href="' + urls.newsManagement + '"><div class="d-flex align-items-center"><span class="nav-link-text">News Management</span></div></a></li>';
+        }
+        if (canReviewNews) {
+            newsItems += '<li class="nav-item"><a class="nav-link' + (activeModule === 'news-requests' ? ' active' : '') + '" href="' + urls.newsRequests + '"><div class="d-flex align-items-center"><span class="nav-link-text">News Request</span></div></a></li>';
+        }
+        var newsModuleItem = '<li class="nav-item"><a class="nav-link' + (newsOpen ? ' active' : '') + '" href="#portal-news" role="button" data-bs-toggle="collapse" aria-expanded="' + (newsOpen ? 'true' : 'false') + '" aria-controls="portal-news">' +
+            '<div class="d-flex align-items-center"><span class="nav-link-icon"><span data-feather="file-text"></span></span><span class="nav-link-text">News</span></div></a>' +
+            '<div class="parent-wrapper"><ul class="nav collapse parent' + (newsOpen ? ' show' : '') + '" id="portal-news">' + newsItems + '</ul></div></li>';
         var userItems = urls.userRoles.map(function (r) {
             return '<li class="nav-item"><a class="nav-link' + (usersOpen && activeUserRole === r.key ? ' active' : '') + '" href="' + r.url + '"><div class="d-flex align-items-center"><span class="nav-link-text">' + r.label + '</span></div></a></li>';
         }).join('');
         if (limitedPortalUser) {
             list.innerHTML = '';
             list.insertAdjacentHTML('beforeend', dashboardItem);
-            list.insertAdjacentHTML('beforeend', '<li class="nav-item"><a class="nav-link' + (activeModule === 'news-entry' ? ' active' : '') + '" href="' + urls.news + '"><div class="d-flex align-items-center"><span class="nav-link-icon"><span data-feather="file-text"></span></span><span class="nav-link-text">News Entry</span></div></a></li>');
+            list.insertAdjacentHTML('beforeend', newsModuleItem);
             if (manageableUserRoleSlugs.length > 0) {
                 var limitedUserItems = urls.userRoles.filter(function (r) { return manageableUserRoleSlugs.indexOf(r.key) !== -1; }).map(function (r) {
                     return '<li class="nav-item"><a class="nav-link' + (usersOpen && activeUserRole === r.key ? ' active' : '') + '" href="' + r.url + '"><div class="d-flex align-items-center"><span class="nav-link-text">' + r.label + '</span></div></a></li>';
@@ -677,10 +694,9 @@
             '<li class="nav-item"><a class="nav-link' + (basicOpen ? ' active' : '') + '" href="#portal-basic-setup" role="button" data-bs-toggle="collapse" aria-expanded="' + (basicOpen ? 'true' : 'false') + '" aria-controls="portal-basic-setup">' +
                 '<div class="d-flex align-items-center"><span class="nav-link-icon"><span data-feather="settings"></span></span><span class="nav-link-text">Basic Setup</span></div></a>' +
                 '<div class="parent-wrapper"><ul class="nav collapse parent' + (basicOpen ? ' show' : '') + '" id="portal-basic-setup"><li class="nav-item"><a class="nav-link' + (activeModule === 'categories' ? ' active' : '') + '" href="' + urls.categories + '"><div class="d-flex align-items-center"><span class="nav-link-text">Categories</span></div></a></li><li class="nav-item"><a class="nav-link' + (activeModule === 'site-settings' ? ' active' : '') + '" href="' + urls.siteSettings + '"><div class="d-flex align-items-center"><span class="nav-link-text">Portal Info</span></div></a></li></ul></div></li>' +
-            '<li class="nav-item"><a class="nav-link' + (activeModule === 'news-entry' ? ' active' : '') + '" href="' + urls.news + '">' +
-                '<div class="d-flex align-items-center"><span class="nav-link-icon"><span data-feather="file-text"></span></span><span class="nav-link-text">News Entry</span></div></a></li>' +
-            '<li class="nav-item"><a class="nav-link' + (activeModule === 'news-management' ? ' active' : '') + '" href="' + urls.newsManagement + '">' +
-                '<div class="d-flex align-items-center"><span class="nav-link-icon"><span data-feather="clipboard"></span></span><span class="nav-link-text">News Management</span></div></a></li>' +
+            newsModuleItem +
+            '<li class="nav-item"><a class="nav-link' + (activeModule === 'reporters' ? ' active' : '') + '" href="' + urls.reporters + '">' +
+                '<div class="d-flex align-items-center"><span class="nav-link-icon"><span data-feather="users"></span></span><span class="nav-link-text">Reporters</span></div></a></li>' +
             '<li class="nav-item"><a class="nav-link' + (usersOpen ? ' active' : '') + '" href="#portal-user-management" role="button" data-bs-toggle="collapse" aria-expanded="' + (usersOpen ? 'true' : 'false') + '" aria-controls="portal-user-management">' +
                 '<div class="d-flex align-items-center"><span class="nav-link-icon"><span data-feather="user-check"></span></span><span class="nav-link-text">User Management</span></div></a>' +
                 '<div class="parent-wrapper"><ul class="nav collapse parent' + (usersOpen ? ' show' : '') + '" id="portal-user-management">' + userItems + '</ul></div></li>' +

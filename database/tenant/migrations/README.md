@@ -71,3 +71,10 @@ the backfill and recreate the view in every existing tenant; new tenant provisio
 `user_description`, `user_image_path` and the meta fields (`meta_title`, `meta_description`, `meta_keywords`,
 `meta_image_path`). The role is the existing `user_type` column: 1 owner, 2 editor, 4 desk reporter, 5 reporter,
 6 opinion writer (3 = older "Staff" role). Run `php artisan tenants:migrate`.
+
+
+## News Requests
+
+`2026_12_13_000001_create_news_requests_table.sql` adds the tenant-local review queue for stories submitted by
+Reporters and Opinion Writers who do not have auto-publish permission. Run `php artisan tenants:migrate` so existing
+tenant databases get the queue table; newly provisioned tenants apply it automatically.

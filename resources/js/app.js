@@ -10,6 +10,7 @@ const pages = {
   ...import.meta.glob('./Pages/Portal/NewsEntry.vue'),
   ...import.meta.glob('./Pages/Portal/DashboardHost.vue'),
   ...import.meta.glob('./Pages/Portal/NewsManagement.vue'),
+  ...import.meta.glob('./Pages/Portal/NewsRequests.vue'),
   ...import.meta.glob('./Pages/Portal/NewsEdit.vue'),
   ...import.meta.glob('./Pages/Portal/Reporters.vue'),
   ...import.meta.glob('./Pages/Portal/UserManagement.vue'),
@@ -57,7 +58,7 @@ document.addEventListener('click', (event) => {
   if (url.origin !== window.location.origin || url.hash && url.pathname === window.location.pathname) return
 
   const isAdminPage = /^\/admin(?:\/|$)/.test(url.pathname)
-  const isPortalPage = url.pathname === '/' || /^\/(?:dashboard|categories|news|reporters|user-management|site-settings|ads)(?:\/|$)/.test(url.pathname)
+  const isPortalPage = url.pathname === '/' || /^\/(?:dashboard|categories|news|news-requests|reporters|user-management|site-settings|ads)(?:\/|$)/.test(url.pathname)
   if (!isAdminPage && !isPortalPage) return
 
   event.preventDefault()
@@ -68,7 +69,7 @@ document.addEventListener('click', (event) => {
 // after an Inertia visit without rebuilding the shell or its icons.
 function updatePortalModuleShell(path) {
   if (!document.getElementById('portal-inertia')) return
-  const isModule = /^\/(?:categories|news|reporters|user-management|site-settings|ads)(?:\/|$)/.test(path)
+  const isModule = /^\/(?:categories|news|news-requests|reporters|user-management|site-settings|ads)(?:\/|$)/.test(path)
   document.documentElement.classList.toggle('portal-module-page', isModule)
 }
 
@@ -86,6 +87,8 @@ router.on('navigate', (event) => {
   const adManagementActive = path.startsWith('/ads')
   const reportersActive = path.startsWith('/reporters')
   const userManagementActive = path.startsWith('/user-management')
+  const newsRequestActive = path.startsWith('/news-requests')
+  const newsModuleActive = path.startsWith('/news') || newsRequestActive
 
   nav.querySelectorAll('a.nav-link').forEach((link) => {
     const url = new URL(link.href, window.location.origin)
@@ -108,6 +111,8 @@ router.on('navigate', (event) => {
           ? path === '/news/create'
           : target === '/news'
             ? path === '/news' || /^\/news\/\d+(?:\/edit)?$/.test(path)
+            : target === '/news-requests'
+              ? newsRequestActive
             : false
     link.classList.toggle('active', active)
   })
@@ -127,4 +132,12 @@ router.on('navigate', (event) => {
     basicLink.setAttribute('aria-expanded', String(categoryActive || siteSettingsActive))
   }
   categoryMenu?.classList.toggle('show', categoryActive || siteSettingsActive)
+
+  const newsLink = nav.querySelector('a[href="#portal-news"]')
+  const newsMenu = nav.querySelector('#portal-news')
+  if (newsLink) {
+    newsLink.classList.toggle('active', newsModuleActive)
+    newsLink.setAttribute('aria-expanded', String(newsModuleActive))
+  }
+  newsMenu?.classList.toggle('show', newsModuleActive)
 })

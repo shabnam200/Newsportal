@@ -97,6 +97,12 @@ class NewsEntryController extends Controller
         ], true) && !(bool) ($portalUser->can_auto_publish ?? false)) {
             $data['news_status'] = 7;
         }
+        $needsEditorialReview = $portalUser
+            && in_array((int) $portalUser->user_type, [
+                \App\Services\PortalUserService::ROLE_REPORTER,
+                \App\Services\PortalUserService::ROLE_OPINION_WRITER,
+            ], true)
+            && !(bool) ($portalUser->can_auto_publish ?? false);
         $cat = $db->table('categories')->where('id', $data['cat_id'])->where('level', 1)->where('status', 1)->first();
         if (!$cat) $validator->errors()->add('cat_id', 'Choose an active category.');
         if (!empty($data['cat_child_1'])) {
@@ -129,7 +135,7 @@ class NewsEntryController extends Controller
         $now = now($zone);
         $written = [];
         try {
-            $id = $db->transaction(function () use ($db, $request, $data, $portalId, $publisherId, $now, $reporterSvc, $resolved, &$written) {
+            $id = $db->transaction(function () use ($db, $request, $data, $portalId, $publisherId, $now, $reporterSvc, $resolved, $needsEditorialReview, &$written) {
                 $coverIndex = null;
                 foreach ($data['sections'] as $i => $s) if (($s['media_type'] == 1) && !empty($s['is_cover'])) $coverIndex = $i;
                 $reporters = $reporterSvc->persist($resolved['selected'], $resolved['new']);
@@ -203,13 +209,26 @@ class NewsEntryController extends Controller
                     'seo_keyword' => $data['seo_keyword'] ?? '', 'seo_description' => $data['seo_description'] ?? '',
                     'seo_image_path' => $seoImagePath,
                 ]);
+                if ($needsEditorialReview) {
+                    $db->table('news_requests')->insert([
+                        'news_id' => $id,
+                        'submitted_by' => $publisherId,
+                        'status' => 'pending',
+                        'created_at' => $now,
+                        'updated_at' => $now,
+                    ]);
+                }
                 return $id;
             });
         } catch (Throwable $e) {
             File::delete($written);
             throw $e;
         }
-        return response()->json(['message' => 'News created successfully.', 'id' => $id], 201);
+        return response()->json([
+            'message' => $needsEditorialReview ? 'News submitted for editorial review.' : 'News created successfully.',
+            'id' => $id,
+            'request_pending' => (bool) $needsEditorialReview,
+        ], 201);
     }
 
     private function sanitizeHtml(string $html): string
