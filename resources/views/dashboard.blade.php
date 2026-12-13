@@ -108,6 +108,8 @@
 <style>
     /* Keep the Phoenix shell, but hide its demo dashboard while an Inertia module is active. */
     html.portal-module-page #app .content > *:not(.footer):not(.cat-module):not(.news-module):not(.site-settings-module):not(.ad-management-page):not(#portal-inertia):not(#subscription-banner) { display: none !important; }
+    /* Hide Phoenix's demo support chat on portal module pages. */
+    html.portal-module-page .support-chat-container, html.portal-module-page .btn-support-chat { display: none !important; }
     /* Keep Phoenix's own footer behaviour (absolute at the bottom of .content, so it follows the sidebar offset
        on desktop and spans the full width on phones). A fixed footer with a hard-coded left offset covered the
        page content and broke the layout on small screens. */

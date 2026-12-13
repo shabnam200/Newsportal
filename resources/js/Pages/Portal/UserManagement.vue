@@ -16,6 +16,7 @@ const props = defineProps({
 
 const page = usePage()
 const editingId = ref(null)
+const formOpen = ref(false)
 const search = ref('')
 const form = useForm(blankForm())
 
@@ -59,6 +60,7 @@ watch(() => props.roleKey, () => {
 })
 
 function resetForm() {
+  formOpen.value = false
   editingId.value = null
   form.defaults(blankForm())
   form.reset()
@@ -66,6 +68,7 @@ function resetForm() {
 }
 
 function editUser(user) {
+  formOpen.value = true
   editingId.value = user.id
   form.defaults({
     ...blankForm(),
@@ -80,7 +83,11 @@ function editUser(user) {
   })
   form.reset()
   form.clearErrors()
-  window.scrollTo({ top: 0, behavior: 'smooth' })
+}
+
+function openCreateForm() {
+  resetForm()
+  formOpen.value = true
 }
 
 function addRow(field, max) {
@@ -134,9 +141,11 @@ function initials(name) {
     <div v-if="page.props.flash?.success" class="alert alert-subtle-success" role="status">{{ page.props.flash.success }}</div>
     <div v-if="page.props.flash?.error" class="alert alert-subtle-danger" role="alert">{{ page.props.flash.error }}</div>
 
-    <div class="card mb-4">
+    <div v-if="formOpen" class="um-modal-backdrop" @click.self="resetForm" @keydown.esc="resetForm">
+    <div class="card mb-4 um-modal" role="dialog" aria-modal="true" :aria-label="editingId ? `Edit ${roleLabel.toLocaleLowerCase()}` : `Add ${roleLabel.toLocaleLowerCase()}`">
       <div class="card-header">
         <h4 class="card-title mb-0">{{ editingId ? `Edit ${editingUser?.role?.toLocaleLowerCase() || roleLabel.toLocaleLowerCase()}` : `Add ${roleLabel.toLocaleLowerCase()}` }}</h4>
+        <button class="btn-close" type="button" aria-label="Close" @click="resetForm"></button>
       </div>
       <form class="card-body" @submit.prevent="submit">
         <div class="row g-3">
@@ -239,7 +248,7 @@ function initials(name) {
           </div>
         </div>
         <div class="d-flex justify-content-end gap-2 mt-4">
-          <button v-if="editingId" class="btn btn-phoenix-secondary" type="button" @click="resetForm">Cancel edit</button>
+          <button class="btn btn-phoenix-secondary" type="button" @click="resetForm">Cancel</button>
           <button class="btn btn-primary" type="submit" :disabled="form.processing || !canSave">
             <span v-if="form.processing" class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>
             {{ editingId ? 'Save changes' : `Add ${roleLabel.toLocaleLowerCase()}` }}
@@ -247,17 +256,20 @@ function initials(name) {
         </div>
       </form>
     </div>
+    </div>
 
     <div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-3">
       <div>
-        <h4 class="mb-1 text-body-emphasis">{{ roleLabel }} list</h4>
-        <p class="mb-0 text-body-tertiary fs-9">Edit a profile or switch the account on or off.</p>
+        <!-- <p class="mb-0 text-body-tertiary fs-9">Edit a profile or switch the account on or off.</p> -->
       </div>
+      <div class="um-list-controls d-flex align-items-center gap-2 ms-auto">
       <div class="um-search search-box">
         <div class="position-relative">
           <input v-model="search" class="form-control search-input" type="search" :placeholder="`Search ${rolePlural.toLocaleLowerCase()}`" :aria-label="`Search ${rolePlural.toLocaleLowerCase()}`">
           <span class="fas fa-search search-box-icon" aria-hidden="true"></span>
         </div>
+      </div>
+      <button class="btn btn-primary um-add-button" type="button" @click="openCreateForm"><span class="fas fa-plus me-2" aria-hidden="true"></span>Add {{ roleLabel.toLocaleLowerCase() }}</button>
       </div>
     </div>
 
@@ -318,7 +330,12 @@ function initials(name) {
 </template>
 
 <style scoped>
-.um-search { width: min(100%, 19rem); }
+.um-list-controls { flex: 0 0 auto; white-space: nowrap; }
+.um-search { width: 19rem; flex: 0 1 19rem; }
+.um-add-button { flex: 0 0 auto; }
+.um-modal-backdrop { position: fixed; inset: 0; z-index: 1080; display: flex; align-items: center; justify-content: center; padding: 1.25rem; overflow-y: auto; background: rgba(15, 23, 42, .55); }
+.um-modal { width: min(100%, 64rem); max-height: calc(100vh - 2.5rem); overflow-y: auto; margin: auto; box-shadow: 0 1rem 3rem rgba(0, 0, 0, .2); }
+.um-modal > .card-header { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; background: var(--phoenix-emphasis-bg, #fff); }
 .um-preview { display: block; max-width: 220px; max-height: 120px; object-fit: contain; }
 .um-table th { padding: .6rem .75rem; white-space: nowrap; font-size: .75rem; letter-spacing: .04em; text-transform: uppercase; color: var(--phoenix-tertiary-color); border-bottom-width: 1px; }
 .um-table td { padding: .55rem .75rem; vertical-align: middle; line-height: 1.3; }
@@ -330,5 +347,7 @@ function initials(name) {
 .um-actions .btn { width: 1.75rem; height: 1.75rem; padding: 0; display: inline-flex; align-items: center; justify-content: center; font-size: .7rem; }
 @media (max-width: 767.98px) {
   .um-table { min-width: 52rem; }
+  .um-list-controls { width: 100%; }
+  .um-search { width: auto; min-width: 0; flex: 1 1 auto; }
 }
 </style>
