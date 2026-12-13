@@ -57,8 +57,8 @@ class EnsurePortalAuthenticated
             view()->share('portalUser', null);
         }
 
-        // Non-editorial managers can use the full panel. Desk Reporters, Reporters and Opinion
-        // writers are limited to creating news and loading the reporter choices for that form.
+        // Non-editorial managers can use the full panel. Desk Reporters can create news and review requests;
+        // Reporters and Opinion Writers can create news and load the reporter choices for that form.
         $portalUser = $request->attributes->get('portalUser');
         // Owner and Editor have the same full panel (Dashboard, billing and every module).
         if ($portalUser && (int) $portalUser->user_type !== \App\Services\PortalUserService::ROLE_EDITOR) {
@@ -78,6 +78,11 @@ class EnsurePortalAuthenticated
                 $path = $request->path();
                 $newsEntryAllowed = $path === 'user-management'
                     || str_starts_with($path, 'user-management/');
+            }
+            if (!$newsEntryAllowed && (int) $portalUser->user_type === \App\Services\PortalUserService::ROLE_DESK_REPORTER) {
+                $path = $request->path();
+                $newsEntryAllowed = ($path === 'news-requests' && $request->isMethod('GET'))
+                    || (preg_match('~^news-requests/\d+/(?:approve|reject)$~', $path) && $request->isMethod('POST'));
             }
             abort_unless($newsEntryAllowed, 403);
         }

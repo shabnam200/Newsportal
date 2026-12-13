@@ -87,6 +87,19 @@ class NewsApiController extends Controller
                                     $details->where('search_info.news_sub_headline', 'like', $like)
                                         ->orWhere('search_info.news_details', 'like', $like);
                                 });
+                        })
+                        ->orWhereExists(function ($subquery) use ($like) {
+                            $subquery->selectRaw('1')->from('news_seo_info as search_seo')
+                                ->whereColumn('search_seo.news_id', 'n.news_id')
+                                ->where(function ($seo) use ($like) {
+                                    $seo->where('search_seo.seo_title', 'like', $like)
+                                        ->orWhere('search_seo.seo_keyword', 'like', $like);
+                                });
+                        })
+                        ->orWhereExists(function ($subquery) use ($like) {
+                            $subquery->selectRaw('1')->from('news_tag_info as search_tag')
+                                ->whereColumn('search_tag.news_id', 'n.news_id')
+                                ->where('search_tag.news_tag', 'like', $like);
                         });
                 }
             });

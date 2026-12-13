@@ -14,6 +14,7 @@ use App\Http\Controllers\ImageController;
 use App\Http\Controllers\ImageResizeController;
 use App\Http\Controllers\NewsEntryController;
 use App\Http\Controllers\NewsManagementController;
+use App\Http\Controllers\NewsRequestController;
 use App\Http\Controllers\PortalAuthController;
 use App\Http\Controllers\PortalBillingController;
 use App\Http\Controllers\PortalSiteSettingsController;
@@ -76,6 +77,9 @@ Route::middleware(['portal.auth', 'portal.log'])->group(function () {
     Route::post('/reporters', [ReporterController::class, 'store'])->name('reporters.store');
     Route::put('/reporters/{id}', [ReporterController::class, 'update'])->whereNumber('id')->name('reporters.update');
     Route::get('/news', [NewsManagementController::class, 'index'])->name('news.index');
+    Route::get('/news-requests', [NewsRequestController::class, 'index'])->name('news-requests.index');
+    Route::post('/news-requests/{id}/approve', [NewsRequestController::class, 'approve'])->whereNumber('id')->name('news-requests.approve');
+    Route::post('/news-requests/{id}/reject', [NewsRequestController::class, 'reject'])->whereNumber('id')->name('news-requests.reject');
     Route::get('/news/{id}/edit', [NewsManagementController::class, 'edit'])->whereNumber('id')->name('news.edit');
     Route::put('/news/{id}', [NewsManagementController::class, 'update'])->whereNumber('id')->name('news.update');
     Route::delete('/news/{id}', [NewsManagementController::class, 'destroy'])->whereNumber('id')->name('news.destroy');
