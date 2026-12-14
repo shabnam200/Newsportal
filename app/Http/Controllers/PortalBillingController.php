@@ -62,7 +62,10 @@ class PortalBillingController extends Controller
                 'publishedAt' => trim((string) $item->news_pub_date . ' ' . substr((string) $item->news_pub_time, 0, 5)),
             ]);
 
+        $charts = $this->dashboardCharts($db);
+
         return Inertia::render('Portal/Dashboard', [
+            'charts' => $charts,
             'stats' => [
                 'totalNews' => (int) ($newsCounts->total ?? 0),
                 'publishedNews' => (int) ($newsCounts->published ?? 0),
@@ -84,6 +87,70 @@ class PortalBillingController extends Controller
         ])
             ->rootView('dashboard')
             ->withViewData([...$this->dashboardViewData($request, $subs), 'module' => 'dashboard']);
+    }
+
+    /** Graph data for the dashboard: last 14 days of news and visitors, news per category and per status. */
+    private function dashboardCharts($db): array
+    {
+        $safe = function (callable $read, mixed $fallback) {
+            try {
+                return $read();
+            } catch (\Throwable $e) {
+                report($e);
+
+                return $fallback;
+            }
+        };
+
+        $end = now()->startOfDay();
+        $start = $end->copy()->subDays(13);
+        $range = [$start->toDateString(), $end->toDateString()];
+
+        $postsByDay = $safe(fn () => $db->table('news_common_info')
+            ->whereBetween('news_pub_date', $range)
+            ->selectRaw('news_pub_date as d, COUNT(*) as c')->groupBy('news_pub_date')
+            ->pluck('c', 'd')->all(), []);
+
+        $visitorsByDay = $safe(fn () => Schema::connection('tenant')->hasTable('daily_visitor_info')
+            ? $db->table('daily_visitor_info')
+                ->whereBetween('day_date', $range)
+                ->selectRaw('day_date as d, SUM(day_visitor) as c')->groupBy('day_date')
+                ->pluck('c', 'd')->all()
+            : [], []);
+
+        $posts = [];
+        $visitors = [];
+        for ($i = 0; $i < 14; $i++) {
+            $day = $start->copy()->addDays($i);
+            $key = $day->toDateString();
+            $posts[] = ['label' => $day->format('d M'), 'count' => (int) ($postsByDay[$key] ?? 0)];
+            $visitors[] = ['label' => $day->format('d M'), 'count' => (int) ($visitorsByDay[$key] ?? 0)];
+        }
+
+        $categories = $safe(fn () => $db->table('news_common_info as n')
+            ->join('categories as c', 'c.id', '=', 'n.cat_id')
+            ->selectRaw('c.name, COUNT(*) as total')->groupBy('c.id', 'c.name')
+            ->orderByDesc('total')->limit(6)->get()
+            ->map(fn ($r) => ['name' => (string) $r->name, 'count' => (int) $r->total])->values()->all(), []);
+
+        $labels = (array) config('news.status', []);
+        $statusCounts = $safe(fn () => $db->table('news_common_info')
+            ->selectRaw('news_status as s, COUNT(*) as c')->groupBy('news_status')
+            ->pluck('c', 's')->all(), []);
+        $statuses = [];
+        foreach ($labels as $key => $label) {
+            $count = (int) ($statusCounts[$key] ?? 0);
+            if ($count > 0) {
+                $statuses[] = ['label' => $label, 'count' => $count];
+            }
+        }
+
+        return [
+            'posts' => $posts,
+            'visitors' => $visitors,
+            'categories' => $categories,
+            'statuses' => $statuses,
+        ];
     }
 
     /** Data shared by the portal dashboard and the legacy module pages hosted in its shell. */

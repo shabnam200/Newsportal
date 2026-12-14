@@ -639,6 +639,7 @@
         news: @json(route('news.create')),
         newsManagement: @json(route('news.index')),
         newsRequests: @json(route('news-requests.index')),
+        reporters: @json(route('reporters.index')),
         userRoles: [
             { key: 'editor', label: 'Editors', url: @json(route('user-management.index', 'editor')) },
             { key: 'desk-reporter', label: 'Desk Reporters', url: @json(route('user-management.index', 'desk-reporter')) },
@@ -694,6 +695,8 @@
                 '<div class="d-flex align-items-center"><span class="nav-link-icon"><span data-feather="settings"></span></span><span class="nav-link-text">Basic Setup</span></div></a>' +
                 '<div class="parent-wrapper"><ul class="nav collapse parent' + (basicOpen ? ' show' : '') + '" id="portal-basic-setup"><li class="nav-item"><a class="nav-link' + (activeModule === 'categories' ? ' active' : '') + '" href="' + urls.categories + '"><div class="d-flex align-items-center"><span class="nav-link-text">Categories</span></div></a></li><li class="nav-item"><a class="nav-link' + (activeModule === 'site-settings' ? ' active' : '') + '" href="' + urls.siteSettings + '"><div class="d-flex align-items-center"><span class="nav-link-text">Portal Info</span></div></a></li></ul></div></li>' +
             newsModuleItem +
+            '<li class="nav-item"><a class="nav-link' + (activeModule === 'reporters' ? ' active' : '') + '" href="' + urls.reporters + '">' +
+                '<div class="d-flex align-items-center"><span class="nav-link-icon"><span data-feather="users"></span></span><span class="nav-link-text">Reporters</span></div></a></li>' +
             '<li class="nav-item"><a class="nav-link' + (usersOpen ? ' active' : '') + '" href="#portal-user-management" role="button" data-bs-toggle="collapse" aria-expanded="' + (usersOpen ? 'true' : 'false') + '" aria-controls="portal-user-management">' +
                 '<div class="d-flex align-items-center"><span class="nav-link-icon"><span data-feather="user-check"></span></span><span class="nav-link-text">User Management</span></div></a>' +
                 '<div class="parent-wrapper"><ul class="nav collapse parent' + (usersOpen ? ' show' : '') + '" id="portal-user-management">' + userItems + '</ul></div></li>' +
