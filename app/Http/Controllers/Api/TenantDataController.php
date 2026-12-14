@@ -41,7 +41,7 @@ class TenantDataController extends Controller
     public function siteSettings(): JsonResponse
     {
         $settings = DB::connection('tenant')->table('app_config')->where('id', 1)->first([
-            'portal_name', 'portal_link', 'web_title', 'web_keyword', 'web_description',
+            'portal_name', 'portal_link', 'news_scroll_mode', 'news_scroll_limit', 'web_title', 'web_keyword', 'web_description',
             'default_meta_image_path',
             'brand_logo_path', 'banner_logo_path', 'favicon_path', 'brand_logo_alt', 'header_tagline_bn', 'header_tagline_en',
             'header_date_bn_enabled', 'header_date_en_enabled',

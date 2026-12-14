@@ -15,6 +15,8 @@ class PortalSiteSettingsController extends Controller
     private const TEXT_FIELDS = [
         'portal_name' => ['required', 'string', 'max:50'],
         'portal_link' => ['nullable', 'string', 'max:50'],
+        'news_scroll_mode' => ['required', 'string', 'in:latest,category'],
+        'news_scroll_limit' => ['required', 'integer', 'min:1', 'max:50'],
         'web_title' => ['nullable', 'string', 'max:100'],
         'web_keyword' => ['nullable', 'string', 'max:255'],
         'web_description' => ['nullable', 'string', 'max:500'],

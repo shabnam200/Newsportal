@@ -10,6 +10,8 @@ const footerRows = (rows, initialCount) => {
 }
 const form = useForm({
   ...props.settings,
+  news_scroll_mode: props.settings.news_scroll_mode || 'latest',
+  news_scroll_limit: Number(props.settings.news_scroll_limit || 6),
   footer_sites: footerRows(props.settings.footer_sites, 10),
   footer_legal_links: footerRows(props.settings.footer_legal_links, 6),
   brand_logo: null,
@@ -78,12 +80,22 @@ onMounted(() => {
         <div class="col-md-6"><label class="form-label">Portal name <span class="text-danger">*</span></label><input v-model="form.portal_name" class="form-control" maxlength="50" required><div v-if="form.errors.portal_name" class="invalid-feedback d-block">{{ form.errors.portal_name }}</div></div>
         <div class="col-md-6"><label class="form-label">Website URL</label><input v-model="form.portal_link" class="form-control" maxlength="250" placeholder="https://example.com"></div>
         <div class="col-md-6"><label class="form-label">Logo description (alt text)</label><input v-model="form.brand_logo_alt" class="form-control" maxlength="150"></div>
-        <div class="col-md-6"><label class="form-label">Logo</label><input class="form-control" type="file" accept="image/jpeg,image/png,image/webp,image/gif" @input="form.brand_logo = $event.target.files[0] || null; form.remove_brand_logo = false"><img v-if="settings.brand_logo_path && !form.remove_brand_logo && !form.brand_logo" :src="imageUrl(settings.brand_logo_path)" class="site-logo-preview mt-2" alt="Current logo"><div v-if="settings.brand_logo_path" class="form-check mt-2"><input id="remove-brand-logo" v-model="form.remove_brand_logo" class="form-check-input" type="checkbox"><label class="form-check-label" for="remove-brand-logo">Remove current logo</label></div><div v-if="form.errors.brand_logo" class="invalid-feedback d-block">{{ form.errors.brand_logo }}</div></div>
+        <div class="col-md-6"><label class="form-label">Logo</label><div class="site-logo-upload-row"><input class="form-control" type="file" accept="image/jpeg,image/png,image/webp,image/gif" @input="form.brand_logo = $event.target.files[0] || null; form.remove_brand_logo = false"><img v-if="settings.brand_logo_path && !form.remove_brand_logo && !form.brand_logo" :src="imageUrl(settings.brand_logo_path)" class="site-logo-preview site-logo-preview--inline" alt="Current logo"></div><div v-if="settings.brand_logo_path" class="form-check mt-1"><input id="remove-brand-logo" v-model="form.remove_brand_logo" class="form-check-input" type="checkbox"><label class="form-check-label" for="remove-brand-logo">Remove current logo</label></div><div v-if="form.errors.brand_logo" class="invalid-feedback d-block">{{ form.errors.brand_logo }}</div></div>
         <div class="col-md-6"><label class="form-label">Banner logo</label><input class="form-control" type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/bmp" @input="form.banner_logo = $event.target.files[0] || null; form.remove_banner_logo = false"><img v-if="settings.banner_logo_path && !form.remove_banner_logo && !form.banner_logo" :src="imageUrl(settings.banner_logo_path)" class="site-logo-preview mt-2" alt="Current banner logo"><div v-if="settings.banner_logo_path" class="form-check mt-2"><input id="remove-banner-logo" v-model="form.remove_banner_logo" class="form-check-input" type="checkbox"><label class="form-check-label" for="remove-banner-logo">Remove current banner logo</label></div><div v-if="form.errors.banner_logo" class="invalid-feedback d-block">{{ form.errors.banner_logo }}</div><div class="form-text">Shown as a placeholder while lazy-loaded news images load.</div></div>
         <div class="col-md-6"><label class="form-label">Favicon</label><input class="form-control" type="file" accept=".ico,image/png,image/jpeg,image/webp,image/gif,image/bmp" @input="form.favicon = $event.target.files[0] || null; form.remove_favicon = false"><img v-if="settings.favicon_path && !form.remove_favicon && !form.favicon" :src="imageUrl(settings.favicon_path)" class="site-favicon-preview mt-2" alt="Current favicon"><div v-if="settings.favicon_path" class="form-check mt-2"><input id="remove-favicon" v-model="form.remove_favicon" class="form-check-input" type="checkbox"><label class="form-check-label" for="remove-favicon">Remove current favicon</label></div><div v-if="form.errors.favicon" class="invalid-feedback d-block">{{ form.errors.favicon }}</div></div>
         <div class="col-md-6"><label class="form-label">Header slogan (Bangla)</label><input v-model="form.header_tagline_bn" class="form-control" maxlength="255"></div>
         <div class="col-md-6"><label class="form-label">Header slogan (English)</label><input v-model="form.header_tagline_en" class="form-control" maxlength="255"></div>
-        <div class="col-12"><div class="form-label mb-2">Show date in header</div><div class="d-flex flex-wrap gap-4"><div class="form-check"><input id="show-date-bn" v-model="form.header_date_bn_enabled" class="form-check-input" type="checkbox"><label class="form-check-label" for="show-date-bn">Bangla date</label></div><div class="form-check"><input id="show-date-en" v-model="form.header_date_en_enabled" class="form-check-input" type="checkbox"><label class="form-check-label" for="show-date-en">English date</label></div></div></div>
+        <div class="col-md-6"><div class="form-label mb-2">Show date in header</div><div class="d-flex flex-wrap gap-4"><div class="form-check"><input id="show-date-bn" v-model="form.header_date_bn_enabled" class="form-check-input" type="checkbox"><label class="form-check-label" for="show-date-bn">Bangla date</label></div><div class="form-check"><input id="show-date-en" v-model="form.header_date_en_enabled" class="form-check-input" type="checkbox"><label class="form-check-label" for="show-date-en">English date</label></div></div></div>
+        <div class="col-md-6 news-scroll-settings-field">
+          <label class="form-label">News detail scrolling</label>
+          <div class="news-scroll-settings-options">
+            <label class="form-check form-check-inline"><input id="news-scroll-latest" v-model="form.news_scroll_mode" class="form-check-input" type="radio" value="latest"><span class="form-check-label">Latest news</span></label>
+            <label class="form-check form-check-inline"><input id="news-scroll-category" v-model="form.news_scroll_mode" class="form-check-input" type="radio" value="category"><span class="form-check-label">Same category</span></label>
+            <label class="news-scroll-limit-label" for="news-scroll-limit">Limit<input id="news-scroll-limit" v-model.number="form.news_scroll_limit" class="form-control form-control-sm" type="number" min="1" max="50" required></label>
+          </div>
+          <div v-if="form.errors.news_scroll_mode" class="invalid-feedback d-block">{{ form.errors.news_scroll_mode }}</div>
+          <div v-if="form.errors.news_scroll_limit" class="invalid-feedback d-block">{{ form.errors.news_scroll_limit }}</div>
+        </div>
       </div></div></section>
 
       <section class="card mb-3"><div class="card-header"><h4 class="card-title mb-0">Default category metadata</h4></div><div class="card-body"><div class="row g-3">
@@ -157,6 +169,14 @@ onMounted(() => {
 .site-settings-module .card-body { padding: 1rem; }
 .site-settings-module .row.g-3 { --bs-gutter-y: .6rem; }
 .site-settings-module .form-label { margin-bottom: .3rem; }
+.site-logo-upload-row { display: flex; align-items: center; gap: .5rem; min-width: 0; }
+.site-logo-upload-row .form-control { flex: 1 1 auto; min-width: 0; }
+.site-logo-preview--inline { flex: 0 0 auto; width: 3.25rem; height: 3.25rem; margin: 0; padding: .2rem; }
+.news-scroll-settings-options { display: flex; flex-wrap: wrap; gap: .75rem 1.5rem; }
+.news-scroll-settings-options .form-check { margin: 0; }
+.news-scroll-settings-field { padding-top: .1rem; }
+.news-scroll-limit-label { display: inline-flex; align-items: center; gap: .4rem; margin: 0; color: var(--phoenix-secondary-color); font-size: .85rem; }
+.news-scroll-limit-label .form-control { width: 4.5rem; }
 .site-logo-preview { display: block; max-width: 13rem; max-height: 6rem; object-fit: contain; border: 1px solid var(--phoenix-border-color); border-radius: .375rem; padding: .4rem; }
 .site-favicon-preview { display: block; width: 3rem; height: 3rem; object-fit: contain; border: 1px solid var(--phoenix-border-color); border-radius: .375rem; padding: .25rem; }
 </style>

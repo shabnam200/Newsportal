@@ -170,8 +170,12 @@ class NewsApiController extends Controller
                 'news_slug' => $info->news_slug ?? $id,
                 'news_status' => (int) $news->news_status,
                 'news_type' => (int) $news->news_type,
+                'cat_id' => $news->cat_id,
+                'cat_child_1' => $news->cat_child_1,
+                'cat_child_2' => $news->cat_child_2,
                 'news_reporter' => $news->news_reporter,
                 'reporter_names' => $reporters ? implode(', ', $reporters) : $news->news_reporter,
+                'reporters' => array_map(fn ($name) => ['id' => null, 'name' => $name], $reporters),
                 'category_name' => $category->name ?? $category->title ?? $category->en_name ?? 'News',
                 'news_pub_date' => $news->news_pub_date,
                 'news_pub_time' => $news->news_pub_time,
@@ -297,6 +301,9 @@ class NewsApiController extends Controller
             'news_slug' => $info->news_slug ?? null,
             'news_reporter' => $news->news_reporter,
             'reporters' => $reporters,
+            'cat_id' => $news->cat_id,
+            'cat_child_1' => $news->cat_child_1,
+            'cat_child_2' => $news->cat_child_2,
             'category_name' => $category->name ?? $category->title ?? $category->en_name ?? null,
             'category_en_name' => $category->en_name ?? null,
             'news_status' => $news->news_status,
@@ -364,6 +371,10 @@ class NewsApiController extends Controller
             if (!is_numeric($rawCategory) || (int) $rawCategory < 1) return $this->error('invalid_category', 'category_id must be a positive integer.', 422);
             $categoryId = (int) $rawCategory;
         }
+        $afterId = $request->query('after_id');
+        if ($afterId !== null && (!ctype_digit((string) $afterId) || (int) $afterId < 1)) {
+            return $this->error('invalid_cursor', 'after_id must be a positive news ID.', 422);
+        }
 
         $query = DB::connection('tenant')->table('view_news_common_info')
             ->whereIn('news_status', self::PUBLIC_STATUSES);
@@ -386,6 +397,34 @@ class NewsApiController extends Controller
                     ->whereColumn('reporter_news.news_id', 'view_news_common_info.news_id')
                     ->where('reporter_news.writer_type', 1)
                     ->where('reporter_news.author_ids', (string) $reporterId);
+            });
+        }
+        if ($afterId !== null) {
+            $cursor = DB::connection('tenant')->table('view_news_common_info')
+                ->where('news_id', (int) $afterId)
+                ->whereIn('news_status', self::PUBLIC_STATUSES)
+                ->first(['news_id', 'news_pub_date', 'news_pub_time']);
+            if (!$cursor) return $this->notFound('The scroll cursor news was not found.');
+
+            $cursorTime = (string) ($cursor->news_pub_time ?? '');
+            $query->where(function ($older) use ($cursor, $cursorTime) {
+                $older->where('news_pub_date', '<', $cursor->news_pub_date)
+                    ->orWhere(function ($sameDate) use ($cursor, $cursorTime) {
+                        $sameDate->where('news_pub_date', '=', $cursor->news_pub_date)
+                            ->where(function ($sameDay) use ($cursor, $cursorTime) {
+                                if ($cursorTime !== '') {
+                                    $sameDay->where('news_pub_time', '<', $cursorTime)
+                                        ->orWhere(function ($sameTime) use ($cursor, $cursorTime) {
+                                            $sameTime->where('news_pub_time', '=', $cursorTime)
+                                                ->where('news_id', '<', $cursor->news_id);
+                                        });
+                                } else {
+                                    $sameDay->where(function ($nullTime) use ($cursor) {
+                                        $nullTime->whereNull('news_pub_time')->where('news_id', '<', $cursor->news_id);
+                                    });
+                                }
+                            });
+                    });
             });
         }
 

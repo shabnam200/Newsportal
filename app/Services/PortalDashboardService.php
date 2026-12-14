@@ -283,13 +283,6 @@ class PortalDashboardService
                     ['label' => 'Site settings', 'url' => route('site-settings.edit')],
                 ],
             ];
-            $modules[] = [
-                'key' => 'reporters',
-                'title' => 'Reporters',
-                'icon' => 'users',
-                'text' => 'The names that appear as the author of a story.',
-                'links' => [['label' => 'Open reporters', 'url' => route('reporters.index'), 'primary' => true]],
-            ];
         }
 
         $slugs = $portalUser
