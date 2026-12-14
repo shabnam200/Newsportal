@@ -10,6 +10,7 @@ use App\Models\PortalSupportSession;
 use App\Models\PurchaseRequest;
 use App\Services\SubscriptionService;
 use App\Services\TenantManager;
+use App\Services\PortalUserService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -158,6 +159,12 @@ class PortalBillingController extends Controller
     {
         /** @var Portal $portal */
         $portal = $request->attributes->get('portal');
+        $portalUser = $request->attributes->get('portalUser');
+        $imagePath = $portalUser->user_image_path ?? null;
+        if (!$portalUser && Schema::connection('tenant')->hasColumn('users', 'user_image_path')) {
+            $imagePath = DB::connection('tenant')->table('users')
+                ->where('user_type', PortalUserService::TYPE_OWNER)->value('user_image_path');
+        }
 
         $activeSupportSession = PortalSupportSession::where('portal_id', $portal->id)
             ->whereNull('ended_at')
@@ -170,6 +177,7 @@ class PortalBillingController extends Controller
             'activeSupportSession' => $activeSupportSession,
             'inertiaPage' => true,
             'portalFaviconUrl' => $this->portalFaviconUrl(),
+            'portalProfileImageUrl' => $imagePath ? url('/image/' . ltrim($imagePath, '/\\')) . '?size=200' : null,
         ];
     }
 

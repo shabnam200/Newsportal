@@ -4,12 +4,25 @@ namespace App\Http\Controllers;
 
 use App\Services\PortalUserService;
 use App\Services\SubscriptionService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Inertia\Inertia;
 
 class NewsRequestController extends Controller
 {
+    public function count(Request $request): JsonResponse
+    {
+        $this->ensureReviewer($request);
+
+        $count = Schema::connection('tenant')->hasTable('news_requests')
+            ? DB::connection('tenant')->table('news_requests')->where('status', 'pending')->count()
+            : 0;
+
+        return response()->json(['count' => (int) $count]);
+    }
+
     public function index(Request $request, PortalBillingController $billing, SubscriptionService $subs)
     {
         $this->ensureReviewer($request);

@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Admin\ActivityController as AdminActivityController;
 use App\Http\Controllers\Admin\AuthController as AdminAuthController;
+use App\Http\Controllers\Admin\AdminManagementController;
 use App\Http\Controllers\Admin\BillingController as AdminBillingController;
 use App\Http\Controllers\Admin\DashboardController as AdminDashboardController;
 use App\Http\Controllers\Admin\PortalController as AdminPortalController;
@@ -17,6 +18,7 @@ use App\Http\Controllers\NewsManagementController;
 use App\Http\Controllers\NewsRequestController;
 use App\Http\Controllers\PortalAuthController;
 use App\Http\Controllers\PortalBillingController;
+use App\Http\Controllers\PortalProfileController;
 use App\Http\Controllers\PortalSiteSettingsController;
 use App\Http\Controllers\PortalUserController;
 use App\Http\Controllers\ReporterController;
@@ -39,6 +41,8 @@ Route::get('/logout', FallbackController::class);
 Route::middleware(['portal.auth', 'portal.log'])->group(function () {
     Route::get('/', [PortalBillingController::class, 'dashboard'])->name('dashboard');
     Route::get('/dashboard/project-management', [PortalBillingController::class, 'dashboard'])->name('project-management');
+    Route::get('/profile', [PortalProfileController::class, 'edit'])->name('profile.edit');
+    Route::put('/profile', [PortalProfileController::class, 'update'])->name('profile.update');
 
     // Category module (3-level tree in the portal's own database)
     Route::get('/categories', [CategoryController::class, 'index'])->name('categories.index');
@@ -76,6 +80,7 @@ Route::middleware(['portal.auth', 'portal.log'])->group(function () {
     Route::get('/reporters', [ReporterController::class, 'index'])->name('reporters.index');
     Route::post('/reporters', [ReporterController::class, 'store'])->name('reporters.store');
     Route::put('/reporters/{id}', [ReporterController::class, 'update'])->whereNumber('id')->name('reporters.update');
+    Route::get('/news-requests/count', [NewsRequestController::class, 'count'])->name('news-requests.count');
     Route::get('/news', [NewsManagementController::class, 'index'])->name('news.index');
     Route::get('/news-requests', [NewsRequestController::class, 'index'])->name('news-requests.index');
     Route::post('/news-requests/{id}/approve', [NewsRequestController::class, 'approve'])->whereNumber('id')->name('news-requests.approve');
@@ -133,6 +138,11 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::get('/packages', [AdminBillingController::class, 'packages'])->name('packages.index');
         Route::post('/packages', [AdminBillingController::class, 'storePackage'])->name('packages.store');
         Route::put('/packages/{package}', [AdminBillingController::class, 'updatePackage'])->name('packages.update');
+
+        Route::get('/admins', [AdminManagementController::class, 'index'])->name('admins.index');
+        Route::post('/admins', [AdminManagementController::class, 'store'])->name('admins.store');
+        Route::put('/admins/{admin}', [AdminManagementController::class, 'update'])->name('admins.update');
+        Route::delete('/admins/{admin}', [AdminManagementController::class, 'destroy'])->name('admins.destroy');
     });
 });
 

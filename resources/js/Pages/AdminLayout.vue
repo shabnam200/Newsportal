@@ -8,6 +8,7 @@ const urls = computed(() => page.props.adminLayout?.urls ?? {})
 const pendingRequestCount = computed(() => page.props.adminLayout?.pendingRequestCount ?? 0)
 const flash = computed(() => page.props.flash ?? {})
 const errors = computed(() => page.props.errors ?? {})
+const isAdminManagementPage = computed(() => page.url.split('?')[0] === '/admin/admins')
 const initials = computed(() => (admin.value.name || '?').trim().charAt(0).toUpperCase())
 
 function isActive(key) {
@@ -18,6 +19,7 @@ function isActive(key) {
     requests: ['/admin/requests', '/admin/support-sessions'],
     activity: ['/admin/activity'],
     packages: ['/admin/packages'],
+    admins: ['/admin/admins'],
   }
 
   if (key === 'dashboard') return path === '/admin'
@@ -104,6 +106,7 @@ onMounted(() => {
               <div class="nav-item-wrapper"><Link class="nav-link label-1" :class="{ active: isActive('requests') }" :href="urls.requests" role="button" aria-expanded="false"><div class="d-flex align-items-center"><span class="nav-link-icon"><span data-feather="inbox"></span></span><span class="nav-link-text-wrapper"><span class="nav-link-text">Requests</span><span v-if="pendingRequestCount > 0" class="badge ms-2 badge badge-phoenix badge-phoenix-warning">{{ pendingRequestCount }}</span></span></div></Link></div>
               <div class="nav-item-wrapper"><Link class="nav-link label-1" :class="{ active: isActive('activity') }" :href="urls.activity" role="button" aria-expanded="false"><div class="d-flex align-items-center"><span class="nav-link-icon"><span data-feather="activity"></span></span><span class="nav-link-text-wrapper"><span class="nav-link-text">Activity monitor</span></span></div></Link></div>
               <div class="nav-item-wrapper"><Link class="nav-link label-1" :class="{ active: isActive('packages') }" :href="urls.packages" role="button" aria-expanded="false"><div class="d-flex align-items-center"><span class="nav-link-icon"><span data-feather="package"></span></span><span class="nav-link-text-wrapper"><span class="nav-link-text">Packages</span></span></div></Link></div>
+              <div class="nav-item-wrapper"><Link class="nav-link label-1" :class="{ active: isActive('admins') }" :href="urls.admins" role="button" aria-expanded="false"><div class="d-flex align-items-center"><span class="nav-link-icon"><span data-feather="users"></span></span><span class="nav-link-text-wrapper"><span class="nav-link-text">Super Admins</span></span></div></Link></div>
             </li>
           </ul>
         </div>
@@ -127,10 +130,10 @@ onMounted(() => {
     </nav>
 
     <div class="content">
-      <div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-4"><div><h2 class="mb-1 lh-sm">{{ page.props.pageTitle || 'Admin' }}</h2><h5 v-if="page.props.pageSubtitle" class="text-body-tertiary fw-semibold mb-0">{{ page.props.pageSubtitle }}</h5></div><div></div></div>
-      <div v-if="flash.success" class="alert alert-subtle-success" role="alert">{{ flash.success }}</div>
-      <div v-if="flash.warning" class="alert alert-subtle-warning" role="alert">{{ flash.warning }}</div>
-      <div v-if="Object.keys(errors).length" class="alert alert-subtle-danger" role="alert"><div v-for="(message, field) in errors" :key="field">{{ message }}</div></div>
+      <div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-4"><div><h2 class="mb-1 lh-sm">{{ page.props.pageTitle || 'Admin' }}</h2><h5 v-if="page.props.pageSubtitle" class="text-body-tertiary fw-semibold mb-0" :class="{ 'fs-9': isAdminManagementPage }">{{ page.props.pageSubtitle }}</h5></div><div></div></div>
+      <div v-if="flash.success" class="alert alert-subtle-success" :class="{ 'fs-9 py-2': isAdminManagementPage }" role="alert">{{ flash.success }}</div>
+      <div v-if="flash.warning" class="alert alert-subtle-warning" :class="{ 'fs-9 py-2': isAdminManagementPage }" role="alert">{{ flash.warning }}</div>
+      <div v-if="Object.keys(errors).length" class="alert alert-subtle-danger" :class="{ 'fs-9 py-2': isAdminManagementPage }" role="alert"><div v-for="(message, field) in errors" :key="field">{{ message }}</div></div>
       <slot />
       <footer class="footer position-absolute"><div class="row g-0 justify-content-between align-items-center h-100"><div class="col-12 col-sm-auto text-center"><p class="mb-0 mt-2 mt-sm-0 text-body">News Portal Admin<span class="d-none d-sm-inline-block mx-1">|</span><br class="d-sm-none">{{ page.props.currentYear }} &copy;</p></div><div class="col-12 col-sm-auto text-center"><p class="mb-0 text-body-tertiary text-opacity-85">v1.23.0</p></div></div></footer>
     </div>

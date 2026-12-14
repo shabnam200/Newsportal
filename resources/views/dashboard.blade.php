@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en-US" dir="ltr" data-navigation-type="default" data-navbar-horizontal-shape="default" class="{{ in_array(($module ?? null), ['dashboard', 'categories', 'news-entry', 'news-management', 'news-requests', 'reporters', 'user-management', 'site-settings', 'ad-management'], true) ? 'portal-module-page' : '' }}">
+<html lang="en-US" dir="ltr" data-navigation-type="default" data-navbar-horizontal-shape="default" class="{{ in_array(($module ?? null), ['dashboard', 'categories', 'news-entry', 'news-management', 'news-requests', 'reporters', 'user-management', 'site-settings', 'ad-management', 'profile'], true) ? 'portal-module-page' : '' }}">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -86,7 +86,7 @@
     <script>window.portalAssetBase = @json(rtrim(asset(''), '/'));</script>
     @vite('v1.23.0/src/project-management.js')
     @vite('resources/js/app.js')
-    @if (($inertiaPage ?? false) || in_array(($module ?? null), ['categories', 'news-entry', 'news-management', 'news-requests', 'reporters', 'user-management', 'site-settings'], true))
+    @if (($inertiaPage ?? false) || in_array(($module ?? null), ['categories', 'news-entry', 'news-management', 'news-requests', 'reporters', 'user-management', 'site-settings', 'profile'], true))
         @inertiaHead
     @endif
 </head>
@@ -171,6 +171,7 @@
 {{-- These two blocks are moved into the Phoenix top navbar by the script at the bottom. --}}
 <div id="sub-nav-store" style="display:none"
      data-portal-name="{{ $currentPortal->portal_name ?? '' }}"
+     data-portal-image="{{ $portalProfileImageUrl ?? '' }}"
      data-portal-sub="{{ trim(($currentPortal->editor_name ?? '') . ' ' . (($currentPortal->editor_name ?? '') ? '· ' : '') . ($currentPortal->editor_mobile ?? '')) }}">
     @php
         $subState = $subscriptionInfo['state'] ?? null;
@@ -652,7 +653,7 @@
     var place = function () {
         var list = document.querySelector('#navbarVerticalNav');
         if (!list) return false;
-        var onDashboard = activeModule !== 'categories' && activeModule !== 'news-entry' && activeModule !== 'news-management' && activeModule !== 'news-requests' && activeModule !== 'reporters' && activeModule !== 'user-management' && activeModule !== 'site-settings' && activeModule !== 'ad-management';
+        var onDashboard = activeModule !== 'categories' && activeModule !== 'news-entry' && activeModule !== 'news-management' && activeModule !== 'news-requests' && activeModule !== 'reporters' && activeModule !== 'user-management' && activeModule !== 'site-settings' && activeModule !== 'ad-management' && activeModule !== 'profile';
         var basicOpen = activeModule === 'categories' || activeModule === 'site-settings';
         var newsOpen = activeModule === 'news-entry' || activeModule === 'news-management' || activeModule === 'news-requests';
         var canReviewNews = @json($canReviewNews);
@@ -710,6 +711,98 @@
 
 <script>
 (function () {
+    var canReviewNews = @json($canReviewNews && empty($adminSupportSession));
+    var requestsUrl = @json(route('news-requests.index'));
+    var countUrl = @json(route('news-requests.count'));
+
+    function placeNewsRequestNotification() {
+        var nav = document.querySelector('#navbarDefault');
+        var icons = nav && nav.querySelector('.navbar-nav-icons');
+        if (!icons) return false;
+
+        var launcher = icons.querySelector(
+            '#navbarDropdownNindeDots, #navbarDropdownNineDots, [data-feather="grid"], .feather-grid, .fa-grip, .fa-grip-vertical, .fa-th, .fa-table-cells, [aria-label="Apps"]'
+        );
+        if (launcher) (launcher.closest('li') || launcher).remove();
+
+        var bell = icons.querySelector('#navbarDropdownNotification') ||
+            Array.from(icons.querySelectorAll('a')).find(function (link) {
+                return link.querySelector('[data-feather="bell"], .feather-bell');
+            });
+        if (!canReviewNews) {
+            if (bell) (bell.closest('li') || bell).remove();
+            nav.querySelector('#navbarDropdownNotfication')?.remove();
+            return true;
+        }
+        if (!bell) return false;
+
+        var menu = (bell.closest('li') && bell.closest('li').querySelector('.notification-dropdown-menu'))
+            || nav.querySelector('#navbarDropdownNotfication');
+        if (menu) menu.remove();
+        bell.href = requestsUrl;
+        bell.removeAttribute('data-bs-toggle');
+        bell.removeAttribute('data-bs-auto-close');
+        bell.removeAttribute('aria-haspopup');
+        bell.removeAttribute('aria-expanded');
+        bell.setAttribute('aria-label', 'News requests');
+        bell.title = 'News requests';
+
+        var badge = bell.querySelector('.portal-news-request-count');
+        if (!badge) {
+            badge = document.createElement('span');
+            badge.className = 'portal-news-request-count badge badge-phoenix badge-phoenix-danger';
+            badge.setAttribute('aria-live', 'polite');
+            badge.hidden = true;
+            badge.style.position = 'absolute';
+            badge.style.top = '0';
+            badge.style.right = '0';
+            badge.style.transform = 'translate(40%, -40%)';
+            badge.style.minWidth = '1rem';
+            badge.style.padding = '.15rem .3rem';
+            badge.style.fontSize = '.65rem';
+            badge.style.lineHeight = '1';
+            bell.style.position = 'relative';
+            bell.appendChild(badge);
+        }
+
+        if (bell.dataset.requestCountEnabled === 'true') return true;
+        bell.dataset.requestCountEnabled = 'true';
+
+        var refreshCount = function () {
+            fetch(countUrl, {
+                headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                credentials: 'same-origin',
+            })
+                .then(function (response) {
+                    if (!response.ok) throw new Error('HTTP ' + response.status);
+                    return response.json();
+                })
+                .then(function (data) {
+                    var count = Number(data.count);
+                    if (!Number.isSafeInteger(count) || count < 0) {
+                        throw new Error('The server returned an invalid news request count.');
+                    }
+                    badge.textContent = count > 99 ? '99+' : String(count);
+                    badge.hidden = count === 0;
+                    bell.setAttribute('aria-label', count + ' pending news request' + (count === 1 ? '' : 's'));
+                    bell.title = count + ' pending news request' + (count === 1 ? '' : 's');
+                })
+                .catch(function (error) {
+                    console.error('Unable to refresh the pending news request count.', error);
+                });
+        };
+
+        refreshCount();
+        window.setInterval(refreshCount, 15000);
+        return true;
+    }
+
+    window.portalWhenReady(placeNewsRequestNotification);
+})();
+</script>
+
+<script>
+(function () {
     var store = document.getElementById('sub-nav-store');
     var left = document.getElementById('sub-nav-left');
     var right = document.getElementById('sub-nav-right');
@@ -739,6 +832,45 @@
         var icons = nav.querySelector('.navbar-nav-icons');
         var profile = nav.querySelector('.dropdown-profile');
         if (!logo || !icons || !profile) return false;
+
+        // Keep only Profile in the account menu, plus the required Sign out action.
+        var profileUrl = @json(route('profile.edit'));
+        profile.querySelector('.mb-3.mx-3')?.remove();
+        var menuList = profile.querySelector('.overflow-auto ul');
+        if (menuList) {
+            var profileItem = Array.from(menuList.children).find(function (item) {
+                return (item.textContent || '').replace(/\s+/g, ' ').trim().toLowerCase() === 'profile';
+            });
+            menuList.replaceChildren();
+            if (profileItem) {
+                var profileLink = profileItem.querySelector('a');
+                if (profileLink) profileLink.href = profileUrl;
+                menuList.appendChild(profileItem);
+            }
+            menuList.closest('.overflow-auto').style.height = 'auto';
+        }
+        profile.querySelector('.card-footer .nav')?.remove();
+        profile.querySelector('.card-footer hr')?.remove();
+
+        var imageUrl = store.dataset.portalImage;
+        var initials = (store.dataset.portalName || 'P').trim().charAt(0).toUpperCase();
+        if (imageUrl) {
+            profile.querySelectorAll('.avatar img').forEach(function (image) { image.src = imageUrl; });
+            nav.querySelectorAll('#navbarDropdownUser .avatar img').forEach(function (image) { image.src = imageUrl; });
+        } else {
+            profile.querySelectorAll('.avatar img').forEach(function (image) {
+                var avatar = image.parentNode;
+                image.remove();
+                avatar.classList.add('avatar-name', 'rounded-circle');
+                avatar.textContent = initials;
+            });
+            nav.querySelectorAll('#navbarDropdownUser .avatar img').forEach(function (image) {
+                var avatar = image.parentNode;
+                image.remove();
+                avatar.classList.add('avatar-name', 'rounded-circle');
+                avatar.textContent = initials;
+            });
+        }
 
         // plan badge: next to the logo
         logo.appendChild(left);

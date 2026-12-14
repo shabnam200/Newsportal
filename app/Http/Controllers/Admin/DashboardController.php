@@ -77,6 +77,7 @@ class DashboardController extends Controller
                     'requests' => route('admin.requests.index'),
                     'activity' => route('admin.activity.index'),
                     'packages' => route('admin.packages.index'),
+                    'admins' => route('admin.admins.index'),
                     'logout' => route('admin.logout'),
                     'logo' => url('media/assets/img/icons/logo.png?size=128'),
                 ],

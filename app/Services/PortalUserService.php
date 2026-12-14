@@ -473,6 +473,42 @@ class PortalUserService
         return true;
     }
 
+    /** Save the portal owner's avatar through the existing tenant/main user profile image columns. */
+    public function updateOwnerImage(Portal $portal, ConnectionInterface $tenant, int $id, ?UploadedFile $image, bool $clearImage): bool|string
+    {
+        if (!Schema::connection($tenant->getName())->hasColumn('users', 'user_image_path')) {
+            return 'image_column_missing';
+        }
+
+        $row = $tenant->table('users')->where('id', $id)->first();
+        if (!$row || (int) $row->user_type !== self::TYPE_OWNER) {
+            return false;
+        }
+
+        $saved = [];
+        $oldPath = null;
+        try {
+            $paths = $this->storeImages($portal, $id, $image, null, $saved);
+            $changes = $paths;
+            if ($clearImage && !isset($paths['user_image_path'])) {
+                $changes['user_image_path'] = null;
+            }
+            if (array_key_exists('user_image_path', $changes)) {
+                $oldPath = $row->user_image_path ?? null;
+                $this->write($portal, $tenant, $id, $changes);
+            }
+        } catch (Throwable $e) {
+            foreach ($saved as $path) File::delete(public_path($path));
+            throw $e;
+        }
+
+        if ($oldPath) {
+            $this->deleteImage($oldPath, (int) $portal->id, $id);
+        }
+
+        return true;
+    }
+
     /**
      * Move the uploaded pictures into this user's own folder. $saved receives every new path (so the caller can
      * remove them again if the database write fails).

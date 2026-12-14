@@ -64,6 +64,7 @@ class EnsurePortalAuthenticated
         if ($portalUser && (int) $portalUser->user_type !== \App\Services\PortalUserService::ROLE_EDITOR) {
             // Limited roles keep the Dashboard, but only these few pages.
             $newsEntryAllowed = (in_array($request->path(), ['/', 'dashboard/project-management'], true) && $request->isMethod('GET'))
+                || ($request->path() === 'profile' && in_array($request->method(), ['GET', 'PUT'], true))
                 || ($request->path() === 'news/create' && $request->isMethod('GET'))
                 || ($request->path() === 'news' && $request->isMethod('POST'))
                 || ($request->path() === 'news/reporters' && $request->isMethod('GET'))

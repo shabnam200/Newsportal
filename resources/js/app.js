@@ -16,6 +16,7 @@ const pages = {
   ...import.meta.glob('./Pages/Portal/Reporters.vue'),
   ...import.meta.glob('./Pages/Portal/UserManagement.vue'),
   ...import.meta.glob('./Pages/Portal/SiteSettings.vue'),
+  ...import.meta.glob('./Pages/Portal/Profile.vue'),
   ...import.meta.glob('./Pages/Portal/AdManagement.vue'),
   ...import.meta.glob('./Pages/Admin/Login.vue'),
   ...import.meta.glob('./Pages/Admin/Dashboard.vue'),
@@ -24,6 +25,7 @@ const pages = {
   ...import.meta.glob('./Pages/Admin/Requests/Index.vue'),
   ...import.meta.glob('./Pages/Admin/Activity/Index.vue'),
   ...import.meta.glob('./Pages/Admin/Packages/Index.vue'),
+  ...import.meta.glob('./Pages/Admin/Admins/Index.vue'),
 }
 
 const inertiaPage = document.querySelector('script[data-page][type="application/json"]')
@@ -59,7 +61,7 @@ document.addEventListener('click', (event) => {
   if (url.origin !== window.location.origin || url.hash && url.pathname === window.location.pathname) return
 
   const isAdminPage = /^\/admin(?:\/|$)/.test(url.pathname)
-  const isPortalPage = url.pathname === '/' || /^\/(?:dashboard|categories|news|news-requests|reporters|user-management|site-settings|ads)(?:\/|$)/.test(url.pathname)
+  const isPortalPage = url.pathname === '/' || /^\/(?:dashboard|categories|news|news-requests|reporters|user-management|site-settings|ads|profile)(?:\/|$)/.test(url.pathname)
   if (!isAdminPage && !isPortalPage) return
 
   event.preventDefault()
@@ -70,7 +72,7 @@ document.addEventListener('click', (event) => {
 // after an Inertia visit without rebuilding the shell or its icons.
 function updatePortalModuleShell(path) {
   if (!document.getElementById('portal-inertia')) return
-  const isModule = path === '/' || path === '/dashboard' || /^\/(?:categories|news|news-requests|reporters|user-management|site-settings|ads)(?:\/|$)/.test(path)
+  const isModule = path === '/' || path === '/dashboard' || /^\/(?:categories|news|news-requests|reporters|user-management|site-settings|ads|profile)(?:\/|$)/.test(path)
   document.documentElement.classList.toggle('portal-module-page', isModule)
 }
 

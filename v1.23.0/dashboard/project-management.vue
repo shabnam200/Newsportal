@@ -42,7 +42,7 @@ onMounted(async () => {
 
   // These large libraries are only used by the Phoenix demo dashboard. Portal
   // modules hide that dashboard, so skip the downloads on those routes.
-  const isPortalModule = /^\/(?:categories|news|site-settings)(?:\/|$)/.test(window.location.pathname)
+  const isPortalModule = /^\/(?:categories|news|site-settings|profile)(?:\/|$)/.test(window.location.pathname)
   if (!isPortalModule) {
     const loadDashboard = () => Promise.all(dashboardScripts.map(loadScript)).catch((error) => {
       console.error('Could not load dashboard widgets', error)
