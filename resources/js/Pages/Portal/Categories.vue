@@ -45,6 +45,7 @@ const children = computed(() => {
   map.forEach((items) => items.sort((a, b) => Number(a.sort_order || 0) - Number(b.sort_order || 0) || Number(a.id) - Number(b.id)))
   return map
 })
+const categoryRoots = computed(() => children.value.get(0) || [])
 const matchingIds = computed(() => {
   const query = search.value.trim().toLowerCase()
   const matches = new Set()
@@ -303,6 +304,26 @@ onMounted(() => {
       </div>
     </div>
 
+    <section class="cat-hierarchy mb-4" aria-label="Public category hierarchy">
+      <div class="d-flex flex-wrap align-items-baseline justify-content-between gap-2 mb-2">
+        <h5 class="mb-0 text-body-emphasis">Public menu hierarchy</h5>
+        <span class="text-body-tertiary fs-10">Parent and child links below use the same saved categories</span>
+      </div>
+      <div v-if="!categoryRoots.length" class="text-body-tertiary py-3">Add a top-level category to begin the menu.</div>
+      <article v-for="root in categoryRoots" :key="root.id" class="cat-hierarchy__row">
+        <strong class="cat-hierarchy__root">{{ root.name }}</strong>
+        <div v-if="(children.get(Number(root.id)) || []).length" class="cat-hierarchy__children">
+          <div v-for="child in children.get(Number(root.id)) || []" :key="child.id" class="cat-hierarchy__child">
+            <span>{{ child.name }}</span>
+            <small v-if="(children.get(Number(child.id)) || []).length" class="cat-hierarchy__grandchildren">
+              {{ (children.get(Number(child.id)) || []).map((item) => item.name).join(' · ') }}
+            </small>
+          </div>
+        </div>
+        <span v-else class="text-body-tertiary">No sub-categories</span>
+      </article>
+    </section>
+
     <div class="mx-n4 px-4 mx-lg-n6 px-lg-6 bg-body-emphasis border-top border-bottom border-translucent">
       <div class="table-responsive scrollbar mx-n1 px-1">
         <table class="table fs-9 mb-0 cat-table">
@@ -357,6 +378,13 @@ onMounted(() => {
 </template>
 
 <style>
+.cat-hierarchy { border-top:1px solid var(--phoenix-border-color); }
+.cat-hierarchy__row { display:grid; grid-template-columns:minmax(8rem, 12rem) minmax(0, 1fr); gap:.75rem; padding:.7rem 0; border-bottom:1px solid var(--phoenix-border-color); }
+.cat-hierarchy__root { color:var(--phoenix-emphasis-color); }
+.cat-hierarchy__children { display:flex; flex-wrap:wrap; align-items:baseline; gap:.55rem 1.1rem; }
+.cat-hierarchy__child { display:flex; flex-wrap:wrap; align-items:baseline; gap:.25rem .55rem; }
+.cat-hierarchy__grandchildren { color:var(--phoenix-tertiary-color); }
+@media (max-width: 575px) { .cat-hierarchy__row { grid-template-columns:1fr; gap:.3rem; } }
 .cat-name-cell { display:flex; align-items:center; column-gap:.5rem; min-width:14rem; }
 .cat-drag-handle { display:inline-flex; width:1rem; flex:none; align-items:center; justify-content:center; color:var(--phoenix-tertiary-color); cursor:grab; opacity:.65; }
 .cat-drag-handle.disabled { cursor:not-allowed; opacity:.3; }
