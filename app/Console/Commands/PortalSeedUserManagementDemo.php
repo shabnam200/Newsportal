@@ -148,10 +148,14 @@ class PortalSeedUserManagementDemo extends Command
             throw new \RuntimeException('No active news type exists in this tenant.');
         }
 
-        $reporterName = trim((string) ($submitter->user_full_name ?? '')) ?: 'Demo Opinion Writer';
-        $reporterId = (int) ($tenant->table('reporters')->where('name', $reporterName)->value('id') ?? 0);
+        $reporter = $tenant->table('users')->where('user_type', PortalUserService::ROLE_REPORTER)
+            ->orderBy('id')->first(['id', 'user_full_name']);
+        $reporterId = (int) ($reporter->id ?? 0);
+        $reporterName = trim((string) ($reporter->user_full_name ?? '')) ?: 'Demo Reporter';
+
         if ($reporterId < 1) {
-            $reporterId = (int) $tenant->table('reporters')->insertGetId(['name' => $reporterName]);
+            $this->warn('Skipping demo news request because no Reporter user exists.');
+            return 0;
         }
 
         $sourceLink = 'https://example.com/demo-news-request';

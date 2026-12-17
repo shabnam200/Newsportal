@@ -9,8 +9,8 @@ use Illuminate\Support\Str;
 use Illuminate\Support\Collection;
 
 /**
- * Reporters live in the tenant `reporters` table, so every reporter has an id and two people
- * with the same name can be told apart. News stores that id next to the name.
+ * Reporter profiles are tenant users with user_type=5. Reporter identity and metadata
+ * therefore share the same user id used by User Management and news attribution.
  */
 class ReporterService
 {
@@ -24,11 +24,12 @@ class ReporterService
     /** @return Collection<int, array{id:int,name:string,meta_title:?string,meta_description:?string,meta_keywords:?string,meta_image_url:?string}> */
     public function options(): Collection
     {
-        return $this->db->table('reporters')->orderBy('name')->orderBy('id')
-            ->get(['id', 'name', 'meta_title', 'meta_description', 'meta_keywords', 'meta_image_path'])
+        return $this->db->table('users')->where('user_type', \App\Services\PortalUserService::ROLE_REPORTER)
+            ->orderBy('user_full_name')->orderBy('id')
+            ->get(['id', 'user_full_name', 'meta_title', 'meta_description', 'meta_keywords', 'meta_image_path'])
             ->map(fn ($r) => [
                 'id' => (int) $r->id,
-                'name' => (string) $r->name,
+                'name' => (string) $r->user_full_name,
                 'meta_title' => $r->meta_title,
                 'meta_description' => $r->meta_description,
                 'meta_keywords' => $r->meta_keywords,
@@ -41,11 +42,12 @@ class ReporterService
     /** @return Collection<int, array{id:int,name:string}> */
     public function names(): Collection
     {
-        return $this->db->table('reporters')->orderBy('name')->orderBy('id')
-            ->get(['id', 'name'])
+        return $this->db->table('users')->where('user_type', \App\Services\PortalUserService::ROLE_REPORTER)
+            ->where('banned', 0)->orderBy('user_full_name')->orderBy('id')
+            ->get(['id', 'user_full_name'])
             ->map(fn ($reporter) => [
                 'id' => (int) $reporter->id,
-                'name' => (string) $reporter->name,
+                'name' => (string) $reporter->user_full_name,
             ])->values();
     }
 
@@ -74,28 +76,19 @@ class ReporterService
         $errors = [];
         $ids = array_values(array_unique(array_filter(array_map('intval', $ids), fn ($id) => $id > 0)));
 
-        $rows = $ids ? $this->db->table('reporters')->whereIn('id', $ids)->get(['id', 'name'])->keyBy('id') : collect();
+        $rows = $ids ? $this->db->table('users')->where('user_type', \App\Services\PortalUserService::ROLE_REPORTER)
+            ->whereIn('id', $ids)->get(['id', 'user_full_name'])->keyBy('id') : collect();
         $selected = [];
         foreach ($ids as $id) {
             if ($rows->has($id)) {
-                $selected[] = ['id' => $id, 'name' => (string) $rows[$id]->name];
+                $selected[] = ['id' => $id, 'name' => (string) $rows[$id]->user_full_name];
             } else {
                 $errors['reporter_ids'] = 'Choose reporters from the list.';
             }
         }
 
         $new = $this->splitNames($newNamesText);
-        if ($new) {
-            $existing = $this->db->table('reporters')->whereIn('name', $new)->pluck('name')
-                ->map(fn ($n) => mb_strtolower((string) $n))->all();
-            foreach ($new as $name) {
-                if (in_array(mb_strtolower($name), $existing, true)) {
-                    $errors['reporter_name'] = "A reporter named \"{$name}\" already exists. Select them from the list, "
-                        . "or add a detail to tell them apart, e.g. \"{$name} (Sylhet)\".";
-                    break;
-                }
-            }
-        }
+        if ($new) $errors['reporter_name'] = 'Add reporters in User Management first, then select them here.';
 
         $total = count($selected) + count($new);
         if ($total === 0 && !$errors) {
@@ -108,7 +101,7 @@ class ReporterService
     }
 
     /**
-     * Create the new reporters (call inside the news transaction) and return everyone, with ids.
+     * Create new, inactive reporter user records (call inside the news transaction) and return everyone.
      *
      * @param  array<int, array{id:int,name:string}>  $selected
      * @param  string[]  $new
@@ -116,12 +109,7 @@ class ReporterService
      */
     public function persist(array $selected, array $new): array
     {
-        $all = $selected;
-        foreach ($new as $name) {
-            $all[] = ['id' => (int) $this->db->table('reporters')->insertGetId(['name' => $name]), 'name' => $name];
-        }
-
-        return $all;
+        return $selected;
     }
 
     /**
@@ -131,7 +119,8 @@ class ReporterService
      */
     public function saveMetadata(int $reporterId, int $portalId, array $metadata, ?UploadedFile $image, bool $clearImage): array
     {
-        $reporter = $this->db->table('reporters')->where('id', $reporterId)->first(['meta_image_path']);
+        $reporter = $this->db->table('users')->where('id', $reporterId)
+            ->where('user_type', \App\Services\PortalUserService::ROLE_REPORTER)->first(['meta_image_path']);
         if (!$reporter) {
             throw new \RuntimeException('The selected reporter no longer exists.');
         }
@@ -156,7 +145,7 @@ class ReporterService
         }
 
         try {
-            $this->db->table('reporters')->where('id', $reporterId)->update($updates);
+            $this->db->table('users')->where('id', $reporterId)->update($updates);
         } catch (\Throwable $exception) {
             if ($newPath) File::delete(public_path($newPath));
             throw $exception;

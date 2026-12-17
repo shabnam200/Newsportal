@@ -53,9 +53,11 @@ section headings, and Google Play / App Store destinations. Run `php artisan ten
 
 ## Reporters
 
-`2026_11_30_000001_create_reporters_table_and_link_author_ids.sql` adds the `reporters` table (`id`, `name`).
-News stores the reporter **id** with the name: `news_writer_info.author_ids` = reporter id, `news_writer_info.author_name` = name,
-`news_common_info.author_id` = id of the first reporter. Old news is backfilled by name. Run `php artisan tenants:migrate`.
+`2026_11_30_000001_create_reporters_table_and_link_author_ids.sql` was the interim reporter identity migration.
+`2026_12_17_000001_move_reporters_to_users.sql` moves reporter identities and profile metadata into `users`
+(`user_type = 5`), remaps existing `news_writer_info.author_ids` and `news_common_info.author_id` to user IDs,
+then drops the tenant `reporters` table. Legacy reporter-only records are preserved as disabled Reporter users.
+Run `php artisan tenants:migrate`.
 
 `2026_11_30_000002_backfill_news_publisher_ids.sql` assigns legacy rows with `news_publisher = 0` to the owner
 user in that same tenant database. The tenant seeder also performs this backfill after ensuring the owner exists,

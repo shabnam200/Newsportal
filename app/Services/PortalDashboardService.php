@@ -192,11 +192,11 @@ class PortalDashboardService
 
     private function reporters(ConnectionInterface $db): array
     {
-        $total = $this->safe(fn () => (int) $db->table('reporters')->count(), 0);
+        $total = $this->safe(fn () => (int) $db->table('users')->where('user_type', PortalUserService::ROLE_REPORTER)->count(), 0);
 
         $top = $this->safe(fn () => $db->table('news_common_info as n')
-            ->join('reporters as r', 'r.id', '=', 'n.author_id')
-            ->selectRaw('r.id, r.name, COUNT(*) as total')->groupBy('r.id', 'r.name')
+            ->join('users as r', 'r.id', '=', 'n.author_id')->where('r.user_type', PortalUserService::ROLE_REPORTER)
+            ->selectRaw('r.id, r.user_full_name as name, COUNT(*) as total')->groupBy('r.id', 'r.user_full_name')
             ->orderByDesc('total')->limit(5)->get()
             ->map(fn ($r) => ['name' => (string) $r->name, 'count' => (int) $r->total])->values()->all(), []);
 

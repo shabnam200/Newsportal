@@ -150,10 +150,9 @@ onBeforeUnmount(() => {
   <div class="card mb-3"><div class="card-header"><h4 class="card-title mb-0">Reporter</h4></div><div class="card-body">
    <label class="form-label" data-reporters-label>Select reporter</label>
    <div data-reporters></div>
-   <p class="text-body-tertiary fs-9 mb-0 d-none" data-reporters-empty>No reporters saved yet. Type the first reporter's name below.</p>
+   <p class="text-body-tertiary fs-9 mb-0 d-none" data-reporters-empty>No active Reporter users yet.</p>
    <button class="btn btn-phoenix-primary btn-sm" type="button" data-add-reporter>+ Add another reporter</button>
-   <hr class="my-3">
-   <label class="form-label">New reporter</label><input class="form-control" name="reporter_name" maxlength="250" placeholder="Type a name"><div class="invalid-feedback"></div><div class="form-text">Not in the list? Type a name; separate several names with commas. New names are added when you save the news, then you can complete their profile in the <a :href="reportersManagementUrl">Reporters module</a>.</div>
+   <hr class="my-3"><div class="form-text">Reporter not listed? Add them under <a :href="reportersManagementUrl">User Management → Reporters</a>, then reload this page.</div>
   </div></div>
   <div class="card mb-3"><div class="card-header"><h4 class="card-title mb-0">News source</h4></div><div class="card-body row g-3"><div class="col-md-6"><label class="form-label">Source</label><input class="form-control" name="news_source" maxlength="150"><div class="invalid-feedback"></div></div><div class="col-md-6"><label class="form-label">Source link</label><input class="form-control" name="news_source_link" type="url" maxlength="500"><div class="invalid-feedback"></div></div></div></div>
   <div class="card mb-3"><div class="card-header"><h4 class="card-title mb-0">News SEO metadata <small class="text-body-tertiary">(optional)</small></h4></div><div class="card-body"><div class="row g-3">

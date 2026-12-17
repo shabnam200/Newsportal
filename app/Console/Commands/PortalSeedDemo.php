@@ -280,12 +280,8 @@ class PortalSeedDemo extends Command
     {
         $zone = $db->table('app_config')->value('time_zone') ?: 'Asia/Dhaka';
 
-        $hasReporters = Schema::connection('tenant')->hasTable('reporters');
-        $reporterId = null;
-        if ($hasReporters) {
-            $reporterId = $db->table('reporters')->where('name', 'নমুনা প্রতিবেদক')->value('id')
-                ?: $db->table('reporters')->insertGetId(['name' => 'নমুনা প্রতিবেদক']);
-        }
+        $reporterId = $db->table('users')->where('user_type', \App\Services\PortalUserService::ROLE_REPORTER)
+            ->where('user_full_name', 'নমুনা প্রতিবেদক')->value('id');
 
         $briefs = [
             '%s - এটি পরীক্ষামূলক সংবাদ, আসল খবর পরে বসানো হবে।',

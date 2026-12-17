@@ -167,6 +167,16 @@
     .grace-status-danger { --gs-accent: var(--phoenix-danger, #d9322f); --gs-bg: var(--phoenix-danger-bg-subtle, #fde8e8); --gs-border: var(--phoenix-danger-border-subtle, #f7c1c0); }
 </style>
 
+@php
+    $profileName = $portalUser->user_full_name ?? ($currentPortal->portal_name ?? '');
+    $profileSub = $portalUser
+        ? \App\Services\PortalUserService::roleLabel((int) $portalUser->user_type) . ' | ' . (string) $portalUser->user_mobile
+        : trim(($currentPortal->editor_name ?? '') . ' | ' . ($currentPortal->editor_mobile ?? ''), ' |');
+@endphp
+<div id="portal-profile-store" class="d-none"
+     data-profile-name="{{ $profileName }}"
+     data-profile-image="{{ $portalProfileImageUrl ?? '' }}"
+     data-profile-sub="{{ $profileSub }}"></div>
 @if (!$limitedStaff)
 {{-- These two blocks are moved into the Phoenix top navbar by the script at the bottom. --}}
 <div id="sub-nav-store" style="display:none"
@@ -804,6 +814,7 @@
 <script>
 (function () {
     var store = document.getElementById('sub-nav-store');
+    var profileStore = document.getElementById('portal-profile-store');
     var left = document.getElementById('sub-nav-left');
     var right = document.getElementById('sub-nav-right');
     var logoutForm = document.getElementById('sub-logout-form');
@@ -823,15 +834,14 @@
         }, true);
     }
 
-    if (!store || !left || !right) return;
-
     var place = function () {
         var nav = document.querySelector('#navbarDefault');
         if (!nav) return false;
         var logo = nav.querySelector('.navbar-logo');
         var icons = nav.querySelector('.navbar-nav-icons');
         var profile = nav.querySelector('.dropdown-profile');
-        if (!logo || !icons || !profile) return false;
+        if (!profile) return false;
+        if (store && (!logo || !icons || !left || !right)) return false;
 
         // Keep only Profile in the account menu, plus the required Sign out action.
         var profileUrl = @json(route('profile.edit'));
@@ -841,19 +851,23 @@
             var profileItem = Array.from(menuList.children).find(function (item) {
                 return (item.textContent || '').replace(/\s+/g, ' ').trim().toLowerCase() === 'profile';
             });
-            menuList.replaceChildren();
-            if (profileItem) {
+            if (!profileItem) {
+                profileItem = document.createElement('li');
+                profileItem.innerHTML = '<a class="dropdown-item" href="' + profileUrl + '"><span class="me-2" data-feather="user"></span>Profile</a>';
+            } else {
                 var profileLink = profileItem.querySelector('a');
                 if (profileLink) profileLink.href = profileUrl;
-                menuList.appendChild(profileItem);
             }
+            menuList.replaceChildren(profileItem);
             menuList.closest('.overflow-auto').style.height = 'auto';
+            window.feather?.replace({ width: '16px', height: '16px' });
         }
         profile.querySelector('.card-footer .nav')?.remove();
         profile.querySelector('.card-footer hr')?.remove();
 
-        var imageUrl = store.dataset.portalImage;
-        var initials = (store.dataset.portalName || 'P').trim().charAt(0).toUpperCase();
+        var profileName = profileStore?.dataset.profileName || store?.dataset.portalName || 'Portal';
+        var imageUrl = profileStore?.dataset.profileImage || store?.dataset.portalImage || '';
+        var initials = profileName.trim().charAt(0).toUpperCase() || 'P';
         if (imageUrl) {
             profile.querySelectorAll('.avatar img').forEach(function (image) { image.src = imageUrl; });
             nav.querySelectorAll('#navbarDropdownUser .avatar img').forEach(function (image) { image.src = imageUrl; });
@@ -872,26 +886,31 @@
             });
         }
 
-        // plan badge: next to the logo
-        logo.appendChild(left);
-
-        // Grace / Purchase buttons: before the theme toggle
-        var li = document.createElement('li');
-        li.className = 'nav-item d-flex align-items-center';
-        li.appendChild(right);
-        icons.insertBefore(li, icons.firstChild);
-
-        // user dropdown: show this portal instead of the demo user
+        // Show this account instead of the Phoenix demo user for every portal role.
         var name = profile.querySelector('h6');
         if (name) {
-            name.textContent = store.dataset.portalName || name.textContent;
-            var sub = (store.dataset.portalSub || '').trim();
+            name.textContent = profileName;
+            var sub = (profileStore?.dataset.profileSub || store?.dataset.portalSub || '').trim();
             if (sub) {
-                var p = document.createElement('p');
-                p.className = 'fs-9 text-body-tertiary mb-0';
-                p.textContent = sub;
-                name.parentNode.insertBefore(p, name.nextSibling);
+                var subline = name.parentNode.querySelector('p');
+                if (!subline) {
+                    subline = document.createElement('p');
+                    subline.className = 'fs-9 text-body-tertiary mb-0';
+                    name.parentNode.insertBefore(subline, name.nextSibling);
+                }
+                subline.textContent = sub;
             }
+        }
+
+        if (store) {
+            // plan badge: next to the logo
+            logo.appendChild(left);
+
+            // Grace / Purchase buttons: before the theme toggle
+            var li = document.createElement('li');
+            li.className = 'nav-item d-flex align-items-center';
+            li.appendChild(right);
+            icons.insertBefore(li, icons.firstChild);
         }
         return true;
     };

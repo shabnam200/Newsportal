@@ -31,9 +31,9 @@ SELECT
   c3.`en_name` AS `sub_sub_category_en_name`,
   publisher.`user_full_name` AS `publisher_name`,
   approver.`user_full_name` AS `approver_name`,
-  (SELECT GROUP_CONCAT(DISTINCT r.`name` ORDER BY r.`name` SEPARATOR ', ')
+  (SELECT GROUP_CONCAT(DISTINCT r.`user_full_name` ORDER BY r.`user_full_name` SEPARATOR ', ')
    FROM `news_writer_info` w
-   JOIN `reporters` r ON r.`id` = CAST(w.`author_ids` AS UNSIGNED)
+   JOIN `users` r ON r.`id` = CAST(w.`author_ids` AS UNSIGNED) AND r.`user_type` = 5
    WHERE w.`news_id` = n.`news_id` AND w.`writer_type` = 1 AND w.`author_ids` REGEXP '^[0-9]+$') AS `reporter_names`
 FROM `news_common_info` n
 LEFT JOIN `news_info` ni ON ni.`news_id` = n.`news_id`

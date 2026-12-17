@@ -149,7 +149,8 @@ class NewsApiController extends Controller
         $categoryNames = $db->table('categories')->whereIn('id', $categoryIds)->get(['id', 'name', 'title', 'en_name'])->keyBy('id');
         $writerRows = $db->table('news_writer_info')->whereIn('news_id', $ids)->where('writer_type', 1)->get(['news_id', 'author_ids']);
         $writerIds = $writerRows->pluck('author_ids')->filter(fn ($id) => ctype_digit((string) $id))->map(fn ($id) => (int) $id)->unique()->values()->all();
-        $writerNames = $db->table('reporters')->whereIn('id', $writerIds)->pluck('name', 'id');
+        $writerNames = $db->table('users')->where('user_type', \App\Services\PortalUserService::ROLE_REPORTER)
+            ->whereIn('id', $writerIds)->pluck('user_full_name', 'id');
         $reporterNamesByNews = [];
         foreach ($writerRows as $writer) {
             $name = $writerNames[(int) $writer->author_ids] ?? null;
@@ -227,8 +228,9 @@ class NewsApiController extends Controller
     public function byReporter(Request $request, int $reporterId): JsonResponse
     {
         $db = DB::connection('tenant');
-        $reporter = $db->table('reporters')->where('id', $reporterId)
-            ->first(['id', 'name', 'meta_title', 'meta_description', 'meta_keywords', 'meta_image_path']);
+        $reporter = $db->table('users')->where('id', $reporterId)
+            ->where('user_type', \App\Services\PortalUserService::ROLE_REPORTER)
+            ->select(['id', 'user_full_name as name', 'meta_title', 'meta_description', 'meta_keywords', 'meta_image_path'])->first();
         if (!$reporter) return $this->notFound('Reporter was not found.');
 
         return $this->listing($request, reporterId: $reporterId, reporter: $reporter);
@@ -249,11 +251,12 @@ class NewsApiController extends Controller
         if (!$news) return $this->notFound('Published news was not found.');
 
         $reporters = $db->table('news_writer_info as w')
-            ->join('reporters as r', DB::raw('r.id'), '=', DB::raw('CAST(w.author_ids AS UNSIGNED)'))
+            ->join('users as r', DB::raw('r.id'), '=', DB::raw('CAST(w.author_ids AS UNSIGNED)'))
+            ->where('r.user_type', \App\Services\PortalUserService::ROLE_REPORTER)
             ->where('w.news_id', $newsId)->where('w.writer_type', 1)
             ->whereRaw("w.author_ids REGEXP '^[0-9]+$'")
             ->orderBy('w.news_writer_id')
-            ->get(['r.id', 'r.name', 'r.meta_title', 'r.meta_description', 'r.meta_keywords', 'r.meta_image_path'])
+            ->get(['r.id', 'r.user_full_name as name', 'r.meta_title', 'r.meta_description', 'r.meta_keywords', 'r.meta_image_path'])
             ->unique('id')->values();
 
         $info = $db->table('news_info')->where('news_id', $newsId)

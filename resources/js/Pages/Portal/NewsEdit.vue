@@ -239,7 +239,7 @@ function submit() {
 
       <div class="card mb-3"><div class="card-header"><h4 class="card-title mb-0">Tags</h4></div><div class="card-body"><label class="form-label">Tags</label><div class="news-tag-input form-control d-flex flex-wrap align-items-center gap-1" @click="$refs.tagInput.focus()"><span v-for="(tag, index) in tagItems" :key="`${tag}-${index}`" class="news-tag-chip">{{ tag }}<button type="button" :aria-label="`Remove ${tag}`" @click.stop="removeTag(index)"><span aria-hidden="true">&times;</span></button></span><input ref="tagInput" v-model="tagDraft" class="news-tag-draft" maxlength="250" placeholder="Type a tag and press Enter" :disabled="tagItems.length >= 20" @keydown="handleTagKeydown"></div><div class="form-text">Press Enter or comma to add a tag. Up to 20 tags, 250 characters each.</div></div></div>
       <div class="card mb-3"><div class="card-header"><h4 class="card-title mb-0">Reporter</h4></div><div class="card-body">
-        <div class="d-flex justify-content-between align-items-center gap-2 mb-3"><p class="form-text mb-0">Reporter profile and metadata can be managed separately.</p><Link class="btn btn-sm btn-phoenix-secondary text-nowrap" :href="reportersUrl">Manage reporters</Link></div>
+        <div class="d-flex justify-content-between align-items-center gap-2 mb-3"><p class="form-text mb-0">Reporter accounts and profiles are managed by role in User Management.</p><Link class="btn btn-sm btn-phoenix-secondary text-nowrap" :href="reportersUrl">Manage reporters</Link></div>
         <label class="form-label">Select reporters</label>
         <div v-if="reporterOptions.length" class="border rounded p-2 mb-2" style="max-height: 220px; overflow-y: auto;">
           <div v-for="reporter in reporterOptions" :key="reporter.id" class="form-check">
@@ -249,10 +249,7 @@ function submit() {
         </div>
         <p v-else class="text-body-tertiary fs-9">No reporters saved yet.</p>
         <div v-if="form.errors.reporter_ids" class="invalid-feedback d-block mb-2">{{ form.errors.reporter_ids }}</div>
-        <label class="form-label">New reporter</label>
-        <input v-model="form.reporter_name" class="form-control" name="reporter_name" maxlength="1000" placeholder="Type a name">
-        <div class="form-text">New names are added to the reporter list when you save this news. You can fill in their profile details later from the Reporters module. Separate several names with commas.</div>
-        <div v-if="form.errors.reporter_name" class="invalid-feedback d-block">{{ form.errors.reporter_name }}</div>
+        <div class="form-text">Reporter not listed? Add them under User Management → Reporters, then reload this page.</div>
       </div></div>
       <div class="card mb-3"><div class="card-header"><h4 class="card-title mb-0">News source</h4></div><div class="card-body row g-3"><div class="col-md-6"><label class="form-label">Source</label><input v-model="form.news_source" class="form-control" name="news_source" maxlength="150"></div><div class="col-md-6"><label class="form-label">Source link</label><input v-model="form.news_source_link" class="form-control" name="news_source_link" type="url" maxlength="500"><div v-if="form.errors.news_source_link" class="invalid-feedback d-block">{{ form.errors.news_source_link }}</div></div></div></div>
 

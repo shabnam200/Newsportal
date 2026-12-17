@@ -35,7 +35,7 @@ class NewsEntryController extends Controller
             'canAutoPublish' => $canAutoPublish,
             'categoriesUrl' => route('categories.data'),
             'reportersUrl' => route('news.reporters'),
-            'reportersManagementUrl' => route('reporters.index'),
+            'reportersManagementUrl' => route('user-management.index', 'reporter'),
             'storeUrl' => route('news.store'),
             'choicesUrl' => asset('vendors/choices/choices.min.js'),
             'jqueryUrl' => asset('vendors/jquery/jquery.min.js'),
